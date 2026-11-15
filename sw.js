@@ -1,5 +1,5 @@
 /* Cellar service worker — coherent, offline app shell. */
-const CACHE = 'cellar-v20';
+const CACHE = 'cellar-v21';
 const CORE_ASSETS = [
   './',
   './index.html',
