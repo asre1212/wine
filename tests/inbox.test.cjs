@@ -81,7 +81,7 @@ async function ui(){
  w.TextEncoder=TextEncoder;w.TextDecoder=TextDecoder;Object.defineProperty(w,'crypto',{value:webcrypto});w.indexedDB=new IDBFactory();
  const github=server(w.localStorage);w.fetch=github.fetch;
  w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=function(){};
- for(const file of ['inbox-core.js','app.js','inbox.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+ for(const file of ['inbox-core.js','auto-backup.js','app.js','inbox.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
  await until(()=>$('appVersion').textContent==='2.7.1');
  return {dom,w,$,github};
 }

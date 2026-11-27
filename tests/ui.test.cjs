@@ -9,7 +9,7 @@ async function setup(){
  w.HTMLAnchorElement.prototype.click=function(){w.lastDownload=this.download;};
  w.isSecureContext=true;
  w.fetch=async()=>{throw Error('Unexpected network');};
- for(const file of ['inbox-core.js','app.js','voice-parser.js','voice-memory.js','voice.js','tasting.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+ for(const file of ['inbox-core.js','auto-backup.js','app.js','voice-parser.js','voice-memory.js','voice.js','tasting.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
  await tick();return {dom,w,$:id=>w.document.getElementById(id),form:w.document.getElementById('entryForm')};
 }
 function input(w,el,value){el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));}
