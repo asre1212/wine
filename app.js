@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.1';
+  var APP_VERSION = '2.7.2';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -94,9 +94,50 @@
     }
   }
 
+  const autoBackup=window.AutoBackup.create({
+    id:'cellar',name:'Cellar',
+    read:async()=>{
+      const {bottles,receipts}=CellarInboxCore.readCollection(localStorage);
+      const notes=loadNotes(),voiceCorrections=window.CellarVoiceMemory?.exportData()||{version:1,entries:[]};
+      const ids=[...new Set(bottles.map(b=>b.photoId).filter(Boolean))];
+      const photos=(await Promise.all(ids.map(async id=>({id,image:await loadPhoto(id)})))).filter(p=>p.image);
+      return {bottles,receipts,notes,voiceCorrections,photos};
+    },
+    validate:raw=>{
+      if(!raw||!Array.isArray(raw.bottles)||!Array.isArray(raw.receipts)||!Array.isArray(raw.photos)||
+         typeof raw.notes!=='string'||raw.bottles.some(b=>!b||typeof b.id!=='string'||typeof b.name!=='string')||
+         raw.photos.some(p=>!p||typeof p.id!=='string'||typeof p.image!=='string'||!/^data:image\/(?:jpeg|png|webp|gif);base64,[a-zA-Z0-9+/=]+$/.test(p.image)))
+          throw Error('Invalid Cellar recovery copy.');
+      if(new Set(raw.bottles.map(b=>b.id)).size!==raw.bottles.length||new Set(raw.photos.map(p=>p.id)).size!==raw.photos.length)throw Error('Duplicate recovery IDs.');
+      const bottles=raw.bottles.map(normalizeBottle),ids=new Set(bottles.map(b=>b.photoId));
+      const voiceCorrections={version:1,entries:window.CellarVoiceMemory?.validate(raw.voiceCorrections)||[]};
+      return {bottles,receipts:raw.receipts.map(CellarInboxCore.validateReceipt),notes:raw.notes,voiceCorrections,photos:raw.photos.filter(p=>ids.has(p.id))};
+    },
+    apply:async raw=>{
+      const idMap=new Map(raw.photos.map(p=>[p.id,crypto.randomUUID()]));
+      await photoDbAction('readwrite',store=>{for(const p of raw.photos)store.put(dataUrlToBlob(p.image),idMap.get(p.id));});
+      const bottles=raw.bottles.map(b=>({...b,photoId:idMap.get(b.photoId)||b.photoId}));
+      const correctionKey=window.CellarVoiceMemory?.key,keys=[NOTES_KEY,...(correctionKey?[correctionKey]:[])];
+      const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+      try{
+        localStorage.setItem(NOTES_KEY,raw.notes);
+        if(correctionKey)localStorage.setItem(correctionKey,JSON.stringify(raw.voiceCorrections));
+        CellarInboxCore.saveBottles(localStorage,bottles,raw.receipts);
+      }catch(e){
+        for(const [k,v] of previous){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
+        await Promise.all([...idMap.values()].map(deletePhoto));throw e;
+      }
+      state.bottles=bottles;renderList();updateCount();
+      if(correctionKey)window.dispatchEvent(new CustomEvent('cellar-voice-memory'));
+      return true;
+    }
+  });
+  byId('autoBackupBtn').onclick=()=>autoBackup.open();
+  addEventListener('cellar-voice-memory',()=>autoBackup.capture());
   function persistBottles(nextBottles, receipts) {
     try {
       CellarInboxCore.saveBottles(localStorage, nextBottles, receipts);
+      autoBackup.capture();
       return true;
     } catch (error) {
       console.error('Could not save Cellar data', error);
@@ -525,7 +566,7 @@
     var packet = state.batchDelivery;
     var next, count = additions.length;
     if (packet) {
-      try { var result = CellarInboxCore.accept(localStorage, packet, additions); next = result.bottles; count = result.count; }
+      try { var result = CellarInboxCore.accept(localStorage, packet, additions); next = result.bottles; count = result.count; autoBackup.capture(); }
       catch (error) { toast('Not saved. ' + error.message + ' GitHub delivery kept.', 6000); return; }
     } else {
       next = loadBottles().concat(additions);
@@ -1083,6 +1124,7 @@
     try {
       localStorage.setItem(NOTES_KEY, value || '');
       localStorage.setItem(NOTES_SAVED_AT_KEY, String(now()));
+      autoBackup.capture();
       updateNotesTime();
     } catch (error) { toast('Could not save notes'); }
   }

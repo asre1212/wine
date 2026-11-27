@@ -169,3 +169,9 @@ Only one receiving browser/device is paired at a time. Moving phones requires re
 Deleting a GitHub file does **not** erase Git history. Historical encrypted envelopes may remain, but readable bottle data and the decrypting key stay on the receiving device. Keep regular local backups. The assistant cannot read your local collection.
 
 Verification: `npm ci && npm test` (Node 20+). Delivery tests cover real encryption, draft-only review, atomic local-save failure, receipt retry, duplicate suppression, exact-SHA deletion, source preservation, and legacy collection/backup compatibility.
+
+## Auto Backup
+
+Open **Auto Backup** in settings or notebook tools and turn it on. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Existing manual backup options are unchanged.
+
+On-device recovery copies can disappear if you clear app storage. Choose a writable folder where the browser allows it. On iPhone, use **Save a copy** and choose **Save to Files**; automatic writes to Files are not available in the iPhone web app. Keep the exported file private.

@@ -444,6 +444,7 @@
           <h3>Backup</h3>
           <p class="muted">Move between phones with two small files: a JSON backup of bottles, notes and taught voice phrases, and a separate pictures package. Import accepts either file — bring both across and your photos sync too.</p>
           <button id="exportJsonBtn" class="btn-primary">Export JSON</button>
+          <button id="autoBackupBtn" type="button" class="btn-primary">Auto Backup</button>
           <button id="exportPhotosBtn" class="btn-primary">Export Pictures</button>
           <label class="btn-ghost" for="importInput">Import JSON / Pictures</label>
           <input id="importInput" type="file" accept="application/json" hidden />
@@ -541,7 +542,8 @@
 
   <!-- The app must never wait on the optional Excel library. -->
   <script src="inbox-core.js?v=2.7.1"></script>
-  <script src="app.js?v=2.7.1"></script>
+  <script src="auto-backup.js"></script>
+  <script src="app.js?v=2.7.2"></script>
   <script src="voice-parser.js?v=2.7.1"></script>
   <script src="voice-memory.js?v=2.7.1"></script>
   <script src="voice.js?v=2.7.1"></script>
