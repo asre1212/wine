@@ -172,7 +172,7 @@ Verification: `npm ci && npm test` (Node 20+). Delivery tests cover real encrypt
 
 ## Auto Backup
 
-Open **Auto Backup** in settings or notebook tools and choose a writable external folder on a supported browser. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Existing manual backup options are unchanged.
+Open **Auto Backup** in settings or notebook tools and choose a writable external folder on a supported browser. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Picked Auto Backup files are verified before restoration; a file that fails verification leaves local data unchanged. Existing manual backup options are unchanged.
 
 Automatic backup files are written only to the selected folder; the web app stores the folder permission, not copies. iPhone Safari and Home Screen web apps cannot write automatically to a chosen Files folder. Use the regular manual export and **Save to Files** instead. Keep your exported files private.
 
@@ -181,3 +181,5 @@ Automatic backup files are written only to the selected folder; the web app stor
 Run `npm ci --ignore-scripts && npm test` for the existing application suite and updater state regressions.
 
 The additional browser check serves two isolated apps on localhost with synthetic data. It checks a 390×844 viewport, offline reloads, a failed worker update, successful shell replacement, sibling registration/cache isolation, and note persistence. Install the optional test runner with `npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2`, then `npx playwright install chromium` and run `node tests/pwa-update-isolation.cjs`. Set `CHROMIUM_PATH` to use an existing Chromium executable; `PLAYWRIGHT_MODULE` can point to an existing Playwright module. No production service or user collection is used.
+
+With the same optional browser setup, `node tests/pwa-backup-compatibility.cjs` checks offline automatic-backup file restoration without folder setup, native and legacy imports, and separate picture export/import using synthetic data. The updater browser check also covers a failed core-asset installation retaining the prior offline shell.
