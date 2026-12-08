@@ -36,6 +36,7 @@
     bottles: [],
     draftPhoto: '',
     photoRemoved: false,
+    savingEntry: false,
     batch: [],
     batchDelivery: null
   };
@@ -672,6 +673,12 @@
     return photoDbAction('readwrite', function (store) { return store.put(dataUrlToBlob(dataUrl), photoId); }).then(function () { return photoId; });
   }
 
+  function stagePhoto(dataUrl) {
+    var photoId = 'photo_' + uid();
+    // Never overwrite an image referenced by a saved bottle while its edit is pending.
+    return photoDbAction('readwrite', function (store) { return store.add(dataUrlToBlob(dataUrl), photoId); }).then(function () { return photoId; });
+  }
+
   function loadPhoto(photoId) {
     if (!photoId) return Promise.resolve('');
     return photoDbAction('readonly', function (store) { return store.get(photoId); }).then(function (blob) {
@@ -799,6 +806,9 @@
   function saveEntry(event) {
     event.preventDefault();
     var form = event.target;
+    if (state.savingEntry) return;
+    var name = formValue(form, 'name').trim();
+    if (!name) { toast('Enter a bottle name'); form.elements.name.focus(); return; }
     var rating = numberOrNull(formValue(form, 'rating'));
     if (rating !== null && (rating < 0 || rating > 5)) {
       toast('Rating must be between 0 and 5');
@@ -815,14 +825,14 @@
       category: category,
       type: formValue(form, 'type'),
       subtype: category === 'wine' ? formValue(form, 'subtype') : '',
-      name: formValue(form, 'name').trim(),
+      name: name,
       cellar: cellar,
       wantToTry: wantToTry,
       rating: cellar || wantToTry ? null : rating,
       notes: formValue(form, 'notes').trim(),
       tastingSources: (existing ? existing.tastingSources : []).concat(window.CellarTasting && CellarTasting.approvedSources ? CellarTasting.approvedSources() : []).filter(function (item, index, all) { return formValue(form, 'notes').indexOf(item.summary) >= 0 && all.findIndex(function (other) { return other.url === item.url && other.summary === item.summary; }) === index; }),
       photo: '',
-      photoId: state.draftPhoto ? (id || '') : (state.photoRemoved ? '' : (existing ? existing.photoId : '')),
+      photoId: state.photoRemoved ? '' : (existing ? existing.photoId : ''),
       price: numberOrNull(formValue(form, 'price')),
       priceYear: numberOrNull(formValue(form, 'priceYear')),
       yearBought: numberOrNull(formValue(form, 'yearBought')),
@@ -830,19 +840,27 @@
       createdAt: existing ? existing.createdAt : now(),
       updatedAt: now()
     });
-    if (state.draftPhoto) bottle.photoId = bottle.id;
-    if (!bottle.name) { toast('Enter a bottle name'); return; }
     var next = state.bottles.slice();
     var index = next.findIndex(function (item) { return item.id === bottle.id; });
     if (index >= 0) next[index] = bottle; else next.push(bottle);
     var oldPhotoId = existing ? existing.photoId : '';
-    if (state.photoRemoved && oldPhotoId) deletePhoto(oldPhotoId);
-    var photoWork = state.draftPhoto ? savePhoto(bottle.id, state.draftPhoto) : Promise.resolve('');
+    var draftPhoto = state.draftPhoto;
+    var stagedPhotoId = '';
+    var committed = false;
+    var submit = form.querySelector('button[type="submit"]');
+    state.savingEntry = true;
+    if (submit) submit.disabled = true;
+    var photoWork = draftPhoto ? stagePhoto(draftPhoto).then(function (photoId) {
+      stagedPhotoId = photoId;
+      bottle.photoId = photoId;
+    }) : Promise.resolve();
     photoWork.then(function () {
-      if (oldPhotoId && oldPhotoId !== bottle.photoId) deletePhoto(oldPhotoId);
-      if (!persistBottles(next)) return;
-      if (state.draftPhoto && bottle.photoId) thumbCache[bottle.photoId] = state.draftPhoto;
+      if (!persistBottles(next)) return stagedPhotoId ? deletePhoto(stagedPhotoId) : undefined;
+      committed = true;
+      if (draftPhoto && bottle.photoId) thumbCache[bottle.photoId] = draftPhoto;
       state.bottles = next;
+      // A shared legacy photo may still be referenced by a different bottle.
+      if (oldPhotoId && oldPhotoId !== bottle.photoId && !next.some(function (item) { return item.photoId === oldPhotoId; })) deletePhoto(oldPhotoId);
       state.draftPhoto = '';
       state.photoRemoved = false;
       closeModal(byId('entryModal'));
@@ -852,6 +870,10 @@
     }).catch(function (error) {
       console.error(error);
       toast('Picture could not be saved. Try a screenshot or remove the picture.', 4200);
+      if (stagedPhotoId && !committed) return deletePhoto(stagedPhotoId);
+    }).finally(function () {
+      state.savingEntry = false;
+      if (submit) submit.disabled = false;
     });
   }
 

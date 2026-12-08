@@ -73,3 +73,19 @@ test('backup includes corrections and approved sources; old imports preserve cor
  await importData({bottles:[{id:'bad',name:'Should not import'}],voiceCorrections:{version:1,entries:[{phrase:'x',name:'bad',type:'bad'}]}});assert.equal(JSON.parse(w.localStorage.getItem('cellar.bottles.v1')).length,1);
  }finally{dom.window.close();}
 });
+test('manual blank names stay editable while unnamed legacy imports retain Untitled fallback',async()=>{
+ const {dom,w,$,form}=await setup();try{
+ $('addBtn').click();form.elements.name.value='   ';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+ assert.equal(w.localStorage.getItem('cellar.bottles.v1'),null);assert.equal($('entryModal').getAttribute('aria-hidden'),'false');assert.equal($('toast').textContent,'Enter a bottle name');
+ Object.defineProperty($('importInput'),'files',{configurable:true,value:[new w.File([JSON.stringify([{id:'synthetic-unnamed-legacy',category:'wine',type:'Other'}])],'synthetic.json',{type:'application/json'})]});
+ $('importInput').dispatchEvent(new w.Event('change',{bubbles:true}));await tick();await tick();assert.equal(JSON.parse(w.localStorage.getItem('cellar.bottles.v1'))[0].name,'Untitled');
+ }finally{dom.window.close();}
+});
+test('repeated pending submit saves one new bottle and returns usable controls',async()=>{
+ const {dom,w,$,form}=await setup();try{
+ $('addBtn').click();form.elements.name.value='Synthetic repeated submit';let writes=0;const original=w.Storage.prototype.setItem;
+ w.Storage.prototype.setItem=function(key,value){if(key==='cellar.bottles.v1')writes++;return original.call(this,key,value);};
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+ assert.equal(writes,1);assert.equal(JSON.parse(w.localStorage.getItem('cellar.bottles.v1')).length,1);assert.equal(form.querySelector('[type=submit]').disabled,false);
+ }finally{dom.window.close();}
+});
