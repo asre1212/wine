@@ -75,7 +75,7 @@ After you push new code to GitHub, the easiest way to refresh the installed app 
 
 1. Open the app.
 2. Tap the gear icon → **Updates** → **Update from GitHub**.
-3. Confirm. The app unregisters its service worker, clears its cache, and reloads with a cache-buster — fetching all assets fresh from GitHub Pages.
+3. Confirm. The app checks its own service worker for an update, waits for any new worker to activate, and reloads with a cache-buster. The current offline shell stays available if the update check or installation fails. Other apps on the same origin are unaffected.
 
 Your bottles, ratings, notes, and tasting history live in `localStorage`, which the updater never touches. Only the app shell (HTML / JS / CSS / icons / xlsx library) is refreshed.
 
@@ -175,3 +175,9 @@ Verification: `npm ci && npm test` (Node 20+). Delivery tests cover real encrypt
 Open **Auto Backup** in settings or notebook tools and choose a writable external folder on a supported browser. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Existing manual backup options are unchanged.
 
 Automatic backup files are written only to the selected folder; the web app stores the folder permission, not copies. iPhone Safari and Home Screen web apps cannot write automatically to a chosen Files folder. Use the regular manual export and **Save to Files** instead. Keep your exported files private.
+
+## Manual updater regression checks
+
+Run `npm ci --ignore-scripts && npm test` for the existing application suite and updater state regressions.
+
+The additional browser check serves two isolated apps on localhost with synthetic data. It checks a 390×844 viewport, offline reloads, a failed worker update, successful shell replacement, sibling registration/cache isolation, and note persistence. Install the optional test runner with `npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2`, then `npx playwright install chromium` and run `node tests/pwa-update-isolation.cjs`. Set `CHROMIUM_PATH` to use an existing Chromium executable; `PLAYWRIGHT_MODULE` can point to an existing Playwright module. No production service or user collection is used.

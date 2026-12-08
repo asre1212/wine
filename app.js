@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.2';
+  var APP_VERSION = '2.7.3';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -1145,16 +1145,36 @@
     if (!confirm('Install the latest app version? Your locally stored bottles, pictures and notes will not be removed.')) return;
     var button = byId('updateBtn');
     if (button) { button.disabled = true; button.textContent = 'Updating…'; }
-    var work = [];
-    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-      work.push(navigator.serviceWorker.getRegistrations().then(function (registrations) {
-        return Promise.all(registrations.map(function (registration) { return registration.unregister(); }));
-      }));
+    var work = Promise.resolve();
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      var scope = new URL('./', location.href).href;
+      work = navigator.serviceWorker.getRegistration(scope).then(function (registration) {
+        // getRegistration may return an ancestor scope. Never operate on another app.
+        if (!registration || registration.scope !== scope) throw new Error('Wine service worker is not ready.');
+        return registration.update().then(function () {
+          var worker = registration.installing || registration.waiting;
+          if (!worker || worker.state === 'activated') return;
+          return new Promise(function (resolve, reject) {
+            var timer = setTimeout(function () { finish(new Error('Update installation timed out.')); }, 30000);
+            function finish(error) {
+              clearTimeout(timer);
+              worker.removeEventListener('statechange', changed);
+              if (error) reject(error); else resolve();
+            }
+            function changed() {
+              if (worker.state === 'activated') finish();
+              else if (worker.state === 'redundant') finish(new Error('Update installation failed.'));
+              else if (worker.state === 'installed') worker.postMessage({ type: 'SKIP_WAITING' });
+            }
+            worker.addEventListener('statechange', changed);
+            changed();
+          });
+        });
+      });
     }
-    if (window.caches && caches.keys) {
-      work.push(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (key) { return key.indexOf('cellar-v') === 0; }).map(function (key) { return caches.delete(key); })); }));
-    }
-    Promise.all(work).then(function () {
+    // The worker replaces its shell only after a successful install. Keeping the
+    // current registration/cache preserves offline access when the check fails.
+    work.then(function () {
       localStorage.setItem(LAST_UPDATED_KEY, String(now()));
       var separator = location.href.indexOf('?') >= 0 ? '&' : '?';
       location.replace(location.href.split('#')[0] + separator + '_v=' + now().toString(36));
