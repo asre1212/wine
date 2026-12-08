@@ -185,3 +185,5 @@ The additional browser check serves two isolated apps on localhost with syntheti
 With the same optional browser setup, `node tests/pwa-backup-compatibility.cjs` checks offline automatic-backup file restoration without folder setup, native and legacy imports, and separate picture export/import using synthetic data. The updater browser check also covers a failed core-asset installation retaining the prior offline shell.
 
 `node tests/pwa-save-recovery.cjs` uses the same optional browser setup to check ordinary offline photo edits under simulated collection/photo-storage failures. Saved bottles and pictures remain intact, drafts can be retried, shared photo references survive, and blank manual names are rejected. Legacy unnamed imports keep their existing “Untitled” fallback.
+
+`node tests/pwa-import-recovery.cjs` checks native/legacy imports and automatic recovery with synthetic primary storage failures. Inline photos are staged until the bottle write succeeds; separate picture replacements use one atomic photo transaction. The check covers picture-first imports, saved receipts, rollback and retry without changing backup formats.

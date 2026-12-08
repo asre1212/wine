@@ -116,17 +116,21 @@
     },
     apply:async raw=>{
       const idMap=new Map(raw.photos.map(p=>[p.id,crypto.randomUUID()]));
-      await photoDbAction('readwrite',store=>{for(const p of raw.photos)store.put(dataUrlToBlob(p.image),idMap.get(p.id));});
       const bottles=raw.bottles.map(b=>({...b,photoId:idMap.get(b.photoId)||b.photoId}));
       const correctionKey=window.CellarVoiceMemory?.key,keys=[NOTES_KEY,...(correctionKey?[correctionKey]:[])];
-      const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+      const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)])),written=[];
+      let photosStaged=false;
       try{
-        localStorage.setItem(NOTES_KEY,raw.notes);
-        if(correctionKey)localStorage.setItem(correctionKey,JSON.stringify(raw.voiceCorrections));
+        await stagePhotos(raw.photos.map(p=>({id:idMap.get(p.id),image:p.image})));photosStaged=true;
+        localStorage.setItem(NOTES_KEY,raw.notes);written.push(NOTES_KEY);
+        if(correctionKey){localStorage.setItem(correctionKey,JSON.stringify(raw.voiceCorrections));written.push(correctionKey);}
         CellarInboxCore.saveBottles(localStorage,bottles,raw.receipts);
       }catch(e){
-        for(const [k,v] of previous){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
-        await Promise.all([...idMap.values()].map(deletePhoto));throw e;
+        let rollbackFailed=false;
+        for(const k of written.reverse()){try{const v=previous.get(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(_){rollbackFailed=true;}}
+        if(photosStaged)await Promise.all([...idMap.values()].map(deletePhoto));
+        if(rollbackFailed)throw Error(e.message+' Some fields could not be rolled back; keep this file and retry after freeing storage.');
+        throw e;
       }
       state.bottles=bottles;renderList();updateCount();
       if(correctionKey)window.dispatchEvent(new CustomEvent('cellar-voice-memory'));
@@ -641,7 +645,7 @@
         var tx = db.transaction(PHOTO_STORE, mode);
         var store = tx.objectStore(PHOTO_STORE);
         var request;
-        try { request = action(store); } catch (error) { db.close(); reject(error); return; }
+        try { request = action(store); } catch (error) { try { tx.abort(); } catch (_) {} db.close(); reject(error); return; }
         tx.oncomplete = function () { db.close(); resolve(request ? request.result : undefined); };
         tx.onerror = function () { db.close(); reject(new Error('Could not use photo storage')); };
         tx.onabort = tx.onerror;
@@ -668,15 +672,17 @@
     });
   }
 
-  function savePhoto(photoId, dataUrl) {
-    if (!photoId || !dataUrl) return Promise.resolve('');
-    return photoDbAction('readwrite', function (store) { return store.put(dataUrlToBlob(dataUrl), photoId); }).then(function () { return photoId; });
+  function stagePhotos(items) {
+    if (!items.length) return Promise.resolve();
+    return photoDbAction('readwrite', function (store) {
+      items.forEach(function (item) { store.add(dataUrlToBlob(item.image), item.id); });
+    });
   }
 
   function stagePhoto(dataUrl) {
     var photoId = 'photo_' + uid();
     // Never overwrite an image referenced by a saved bottle while its edit is pending.
-    return photoDbAction('readwrite', function (store) { return store.add(dataUrlToBlob(dataUrl), photoId); }).then(function () { return photoId; });
+    return stagePhotos([{ id: photoId, image: dataUrl }]).then(function () { return photoId; });
   }
 
   function loadPhoto(photoId) {
@@ -884,7 +890,7 @@
     var bottle = state.bottles.find(function (item) { return item.id === id; });
     var next = state.bottles.filter(function (item) { return item.id !== id; });
     if (!persistBottles(next)) return;
-    if (bottle && bottle.photoId) deletePhoto(bottle.photoId);
+    if (bottle && bottle.photoId && !next.some(function (item) { return item.photoId === bottle.photoId; })) deletePhoto(bottle.photoId);
     state.bottles = next;
     closeModal(byId('entryModal'));
     renderList();
@@ -1030,8 +1036,13 @@
     if (!ids.length) { toast('No pictures found in that file'); return; }
     if (!confirm('Import ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures') + '? Existing pictures for the same bottles will be replaced.')) return;
     toast('Restoring pictures…');
-    Promise.all(ids.map(function (id) { return savePhoto(id, photos[id]); })).then(function () {
-      ids.forEach(function (id) { delete thumbCache[id]; });
+    var replacements = new Map(ids.map(function (id) { return [id, photos[id]]; }));
+    // Older picture packages used the bottle ID; inline imports now stage an opaque photo ID.
+    state.bottles.forEach(function (bottle) {
+      if (ids.indexOf(bottle.id) >= 0 && bottle.photoId && ids.indexOf(bottle.photoId) < 0) replacements.set(bottle.photoId, photos[bottle.id]);
+    });
+    photoDbAction('readwrite', function (store) { replacements.forEach(function (image, id) { store.put(dataUrlToBlob(image), id); }); }).then(function () {
+      replacements.forEach(function (_, id) { delete thumbCache[id]; });
       renderList();
       toast('Imported ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures'));
     }).catch(function (error) {
@@ -1058,26 +1069,37 @@
         if (!confirm('Import ' + incoming.length + ' bottles? Existing entries with the same ID will be replaced.')) return;
         var byIdMap = {};
         state.bottles.forEach(function (bottle) { byIdMap[bottle.id] = bottle; });
-        var photoJobs = [];
+        var photoCopies = [], oldPhotoIds = [];
         incoming.map(normalizeBottle).forEach(function (bottle) {
           if (bottle.photo) {
-            bottle.photoId = bottle.id;
-            photoJobs.push(savePhoto(bottle.id, bottle.photo));
+            if (byIdMap[bottle.id] && byIdMap[bottle.id].photoId) oldPhotoIds.push(byIdMap[bottle.id].photoId);
+            bottle.photoId = 'photo_' + uid();
+            photoCopies.push({ id: bottle.photoId, image: bottle.photo });
             bottle.photo = '';
           }
           byIdMap[bottle.id] = bottle;
         });
-        Promise.all(photoJobs).then(function () {
+        var photosStaged = false, committed = false;
+        stagePhotos(photoCopies).then(function () {
+          photosStaged = true;
           var next = Object.keys(byIdMap).map(function (id) { return byIdMap[id]; });
-          if (!persistBottles(next, restoredReceipts)) return;
+          if (!persistBottles(next, restoredReceipts)) return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+          committed = true;
           state.bottles = next;
+          oldPhotoIds.concat(photoCopies.map(function (item) { return item.id; })).forEach(function (id) {
+            if (!next.some(function (bottle) { return bottle.photoId === id; })) deletePhoto(id);
+          });
           if (parsed && typeof parsed.notes === 'string') saveNotes(parsed.notes);
           var voiceError = '';
           if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { voiceError = error.message; } }
           renderList();
           updateCount();
           toast('Imported ' + incoming.length + ' bottles' + (voiceError ? '. Corrections not restored: ' + voiceError : ''));
-        }).catch(function () { toast('Import worked, but some pictures could not be saved'); });
+        }).catch(function (error) {
+          console.error(error);
+          toast(committed ? 'Bottles imported. Refresh to review the collection.' : 'Pictures could not be saved. No bottles were imported.');
+          if (photosStaged && !committed) return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+        });
       } catch (error) {
         console.error(error);
         toast('That backup file is not valid');
