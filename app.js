@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.5';
+  var APP_VERSION = '2.7.6';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -37,6 +37,7 @@
     draftPhoto: '',
     photoRemoved: false,
     savingEntry: false,
+    editingBottleVersion: '',
     batch: [],
     batchDelivery: null
   };
@@ -778,6 +779,12 @@
     }
   }
 
+  function bottleEditVersion(bottle) {
+    if (!bottle) return '';
+    // Legacy records can acquire default timestamps when normalized. Compare details.
+    return JSON.stringify(Object.assign({}, bottle, { createdAt: 0, updatedAt: 0 }));
+  }
+
   function openEntry(id) {
     var form = byId('entryForm');
     if (!form) return;
@@ -786,6 +793,7 @@
     state.draftPhoto = '';
     state.photoRemoved = false;
     var bottle = id ? state.bottles.find(function (item) { return item.id === id; }) : null;
+    state.editingBottleVersion = bottleEditVersion(bottle);
     var category = bottle ? bottle.category : state.category;
     form.elements.id.value = bottle ? bottle.id : '';
     form.elements.category.value = category;
@@ -854,6 +862,8 @@
       currentBottles = CellarInboxCore.readCollection({ getItem: function () { return collectionBefore; } }).bottles.map(normalizeBottle);
     } catch (error) { toast('Could not read the current collection. Restore a backup before saving.'); return; }
     var existing = id ? currentBottles.find(function (item) { return item.id === id; }) : null;
+    if (id && bottleEditVersion(existing) !== state.editingBottleVersion &&
+        !confirm('This bottle changed or was deleted since you opened it. Replace its current details with this form?')) return;
     var wantToTry = !!(form.elements.wantToTry && form.elements.wantToTry.checked);
     var cellar = !wantToTry && !!(form.elements.cellar && form.elements.cellar.checked);
     var bottle = normalizeBottle({
@@ -921,8 +931,11 @@
     var form = byId('entryForm');
     var id = form ? formValue(form, 'id') : '';
     if (!id || !confirm('Delete this bottle? This cannot be undone.')) return;
-    var bottle = state.bottles.find(function (item) { return item.id === id; });
-    var next = state.bottles.filter(function (item) { return item.id !== id; });
+    var currentBottles;
+    try { currentBottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); }
+    catch (error) { toast('Could not read the current collection. Restore a backup before deleting.'); return; }
+    var bottle = currentBottles.find(function (item) { return item.id === id; });
+    var next = currentBottles.filter(function (item) { return item.id !== id; });
     if (!persistBottles(next)) return;
     if (bottle && bottle.photoId && !next.some(function (item) { return item.photoId === bottle.photoId; })) deletePhoto(bottle.photoId);
     state.bottles = next;
@@ -1071,14 +1084,21 @@
     if (!confirm('Import ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures') + '? Existing pictures for the same bottles will be replaced.')) return;
     toast('Restoring pictures…');
     var replacements = new Map(ids.map(function (id) { return [id, photos[id]]; }));
-    // Older picture packages used the bottle ID; inline imports now stage an opaque photo ID.
-    state.bottles.forEach(function (bottle) {
-      if (ids.indexOf(bottle.id) >= 0 && bottle.photoId && ids.indexOf(bottle.photoId) < 0) replacements.set(bottle.photoId, photos[bottle.id]);
-    });
-    photoDbAction('readwrite', function (store) { replacements.forEach(function (image, id) { store.put(dataUrlToBlob(image), id); }); }).then(function () {
+    var currentBottles = null;
+    photoDbAction('readwrite', function (store) {
+      // Resolve legacy bottle-ID aliases when the transaction starts, using storage.
+      // Keep explicit photo-ID recovery usable even if the collection is unreadable.
+      try { currentBottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); } catch (_) {}
+      (currentBottles || []).forEach(function (bottle) {
+        if (ids.indexOf(bottle.id) >= 0 && bottle.photoId && ids.indexOf(bottle.photoId) < 0) replacements.set(bottle.photoId, photos[bottle.id]);
+      });
+      replacements.forEach(function (image, id) { store.put(dataUrlToBlob(image), id); });
+    }).then(function () {
       replacements.forEach(function (_, id) { delete thumbCache[id]; });
+      if (currentBottles) { state.bottles = currentBottles; updateCount(); }
       renderList();
-      toast('Imported ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures'));
+      toast('Imported ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures') +
+        (currentBottles ? '' : '. Collection unreadable; legacy bottle links were not updated.'), currentBottles ? undefined : 6000);
     }).catch(function (error) {
       console.error(error);
       toast('Some pictures could not be saved. Try again with more free space.', 4200);
