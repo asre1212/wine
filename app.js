@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.7';
+  var APP_VERSION = '2.7.8';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -198,7 +198,10 @@
 
   function closeModal(modal) {
     if (!modal) return;
-    if (modal.id === 'entryModal') window.dispatchEvent(new CustomEvent('cellar-entry-close'));
+    if (modal.id === 'entryModal') {
+      state.photoRevision += 1;
+      window.dispatchEvent(new CustomEvent('cellar-entry-close'));
+    }
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
     modalStack = modalStack.filter(function (item) { return item !== modal; });
@@ -762,6 +765,8 @@
 
   function setPhotoPreview(dataUrl) {
     state.photoRevision += 1;
+    var submit = document.querySelector('#entryForm button[type="submit"]');
+    if (submit && !state.savingEntry) submit.disabled = false;
     var preview = byId('photoPreview');
     var remove = byId('removePhotoBtn');
     // Keep photo data out of forms and out of localStorage bottle records.
@@ -1417,16 +1422,21 @@
       target.value = '';
     } else if ((target.id === 'photoInput' || target.id === 'photoLibraryInput') && target.files && target.files[0]) {
       var submit = document.querySelector('#entryForm button[type="submit"]');
+      var requestRevision = ++state.photoRevision;
       if (submit) submit.disabled = true;
       toast('Optimizing picture…');
       processPhoto(target.files[0]).then(function (dataUrl) {
+        if (state.photoRevision !== requestRevision) return;
         setPhotoPreview(dataUrl);
+        requestRevision = state.photoRevision;
         toast('Picture added');
       }).catch(function (error) {
+        if (state.photoRevision !== requestRevision) return;
         console.error(error);
         toast(error.message || 'Could not add picture');
       }).then(function () {
-        if (submit) submit.disabled = false;
+        if (state.photoRevision !== requestRevision) return;
+        if (submit && !state.savingEntry) submit.disabled = false;
         target.value = '';
       });
     }
