@@ -125,7 +125,9 @@
         const data=await unpack(item);
         if(!w.confirm('Restore '+name+' from this file? It may replace the data this backup covers.'))return;
         const ok=await apply(data);if(ok===false)throw Error('Restore did not complete successfully.');
-        issue='Backup restored.';await capture();
+        issue='Backup restored.';
+        try{await capture();}catch(e){issue=e.message||'Auto Backup could not be refreshed.';}
+        if(issue!=='Backup restored.')issue='Backup restored. '+issue;
       }catch(e){issue=e.message||'Could not restore this file.';}
       await render();
     }

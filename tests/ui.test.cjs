@@ -89,3 +89,16 @@ test('repeated pending submit saves one new bottle and returns usable controls',
  assert.equal(writes,1);assert.equal(JSON.parse(w.localStorage.getItem('cellar.bottles.v1')).length,1);assert.equal(form.querySelector('[type=submit]').disabled,false);
  }finally{dom.window.close();}
 });
+test('wine hierarchy and sake/liquor grouping, flat sorts and keyboard entry stay available',async()=>{
+ const {dom,w,$}=await setup();try{
+ const records=[{id:'w1',category:'wine',type:'Red',subtype:'Cabernet Sauvignon',name:'Zulu red',rating:4},{id:'w2',category:'wine',type:'White',subtype:'Chablis',name:'Alpha white',rating:5},{id:'w3',category:'wine',type:'Red',subtype:'Cabernet Sauvignon',name:'Wanted red',wantToTry:true},{id:'s1',category:'sake',type:'Junmai',name:'Zulu sake',rating:4},{id:'s2',category:'sake',type:'Ginjo',name:'Alpha sake',cellar:true},{id:'l1',category:'liquor',type:'Bourbon',name:'Zulu bourbon',rating:4},{id:'l2',category:'liquor',type:'Rum',name:'Alpha rum',rating:5}];
+ Object.defineProperty($('importInput'),'files',{configurable:true,value:[new w.File([JSON.stringify({app:'cellar',version:6,bottles:records,deliveryReceipts:[]})],'synthetic-groups.json',{type:'application/json'})]});$('importInput').dispatchEvent(new w.Event('change',{bubbles:true}));
+ for(let n=0;n<100&&w.CellarInboxCore.readCollection(w.localStorage).bottles.length!==7;n++)await tick();
+ const ids=()=>[...$('list').querySelectorAll('.card')].map(card=>card.dataset.id),change=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new w.Event('change',{bubbles:true}));};
+ assert.deepEqual(ids(),['w1','w3','w2']);assert.equal($('list').querySelectorAll('.wine-type-group').length,2);change('sortBy','name');assert.deepEqual(ids(),['w1','w3','w2']);
+ for(const [category,grouped,flat] of [['sake',['s1','s2'],['s2','s1']],['liquor',['l1','l2'],['l2','l1']]]){
+  w.document.querySelector('.tab[data-cat="'+category+'"]').click();change('sortBy','rating-desc');assert.deepEqual(ids(),grouped);assert.equal($('list').querySelectorAll('.group-header').length,2);change('sortBy','name');assert.deepEqual(ids(),flat);assert.equal($('list').querySelectorAll('.group-header').length,0);
+ }
+ const card=$('list').querySelector('.card');card.focus();card.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal($('entryModal').getAttribute('aria-hidden'),'false');assert.equal($('entryForm').elements.name.value,'Alpha rum');w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal($('entryModal').getAttribute('aria-hidden'),'true');
+ }finally{dom.window.close();}
+});

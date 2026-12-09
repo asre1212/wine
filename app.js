@@ -245,17 +245,8 @@
 
   function orderedGroupNames(groups) {
     var result = [];
-    if (state.category === 'wine') {
-      TYPES.wine.forEach(function (type) {
-        if (groups[type]) result.push(type);
-        (WINE_STYLES[type] || []).forEach(function (style) {
-          var name = type + ' · ' + style;
-          if (groups[name]) result.push(name);
-        });
-      });
-    } else {
-      TYPES[state.category].forEach(function (type) { if (groups[type]) result.push(type); });
-    }
+    // Wine returns through wineListHtml before this non-wine grouping helper is called.
+    TYPES[state.category].forEach(function (type) { if (groups[type]) result.push(type); });
     Object.keys(groups).forEach(function (name) {
       if (name !== '__cellar__' && result.indexOf(name) < 0) result.push(name);
     });
@@ -1089,12 +1080,16 @@
           oldPhotoIds.concat(photoCopies.map(function (item) { return item.id; })).forEach(function (id) {
             if (!next.some(function (bottle) { return bottle.photoId === id; })) deletePhoto(id);
           });
-          if (parsed && typeof parsed.notes === 'string') saveNotes(parsed.notes);
-          var voiceError = '';
-          if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { voiceError = error.message; } }
+          var warnings = [];
+          if (parsed && typeof parsed.notes === 'string') {
+            var notesResult = saveNotes(parsed.notes);
+            if (!notesResult.saved) warnings.push('Notes not restored. Free storage and import again.');
+            else if (!notesResult.timeSaved) warnings.push('Notes restored, but saved time was not updated.');
+          }
+          if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { warnings.push('Corrections not restored: ' + error.message); } }
           renderList();
           updateCount();
-          toast('Imported ' + incoming.length + ' bottles' + (voiceError ? '. Corrections not restored: ' + voiceError : ''));
+          toast('Imported ' + incoming.length + ' bottles' + (warnings.length ? '. ' + warnings.join(' ') : ''), warnings.length ? 6000 : undefined);
         }).catch(function (error) {
           console.error(error);
           toast(committed ? 'Bottles imported. Refresh to review the collection.' : 'Pictures could not be saved. No bottles were imported.');
@@ -1165,12 +1160,15 @@
     try { return localStorage.getItem(NOTES_KEY) || ''; } catch (error) { return ''; }
   }
   function saveNotes(value) {
-    try {
-      localStorage.setItem(NOTES_KEY, value || '');
-      localStorage.setItem(NOTES_SAVED_AT_KEY, String(now()));
-      autoBackup.capture();
-      updateNotesTime();
-    } catch (error) { toast('Could not save notes'); }
+    try { localStorage.setItem(NOTES_KEY, value || ''); }
+    catch (error) { toast('Could not save notes'); return { saved: false, timeSaved: false }; }
+    var timeSaved = true;
+    try { localStorage.setItem(NOTES_SAVED_AT_KEY, String(now())); updateNotesTime(); }
+    catch (error) { timeSaved = false; }
+    // A timestamp failure must not conceal a successful notes write or skip its backup.
+    autoBackup.capture();
+    if (!timeSaved) toast('Notes saved. Saved time could not be updated.');
+    return { saved: true, timeSaved: timeSaved };
   }
   function updateNotesTime() {
     var element = byId('notesSavedAt');

@@ -187,3 +187,5 @@ With the same optional browser setup, `node tests/pwa-backup-compatibility.cjs` 
 `node tests/pwa-save-recovery.cjs` uses the same optional browser setup to check ordinary offline photo edits under simulated collection/photo-storage failures. Saved bottles and pictures remain intact, drafts can be retried, shared photo references survive, and blank manual names are rejected. Legacy unnamed imports keep their existing “Untitled” fallback.
 
 `node tests/pwa-import-recovery.cjs` checks native/legacy imports and automatic recovery with synthetic primary storage failures. Inline photos are staged until the bottle write succeeds; separate picture replacements use one atomic photo transaction. The check covers picture-first imports, saved receipts, rollback and retry without changing backup formats.
+
+`node tests/pwa-import-status.cjs` checks full legacy/current backup fixtures, notes/correction partial-failure messages, timestamp-only failures and manual recovery when automatic-folder metadata is unavailable. The import status identifies optional fields that could not be restored; keep that backup and retry after freeing storage.
