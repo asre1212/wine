@@ -75,7 +75,7 @@ After you push new code to GitHub, the easiest way to refresh the installed app 
 
 1. Open the app.
 2. Tap the gear icon → **Updates** → **Update from GitHub**.
-3. Confirm. The app unregisters its service worker, clears its cache, and reloads with a cache-buster — fetching all assets fresh from GitHub Pages.
+3. Confirm. The app checks its own service worker for an update, waits for any new worker to activate, and reloads with a cache-buster. The current offline shell stays available if the update check or installation fails. Other apps on the same origin are unaffected.
 
 Your bottles, ratings, notes, and tasting history live in `localStorage`, which the updater never touches. Only the app shell (HTML / JS / CSS / icons / xlsx library) is refreshed.
 
@@ -172,6 +172,32 @@ Verification: `npm ci && npm test` (Node 20+). Delivery tests cover real encrypt
 
 ## Auto Backup
 
-Open **Auto Backup** in settings or notebook tools and choose a writable external folder on a supported browser. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Existing manual backup options are unchanged.
+Open **Auto Backup** in settings or notebook tools and choose a writable external folder on a supported browser. It keeps up to two distinct saved versions of bottles, tasting and notebook notes, explicitly taught voice corrections, delivery receipts and attached photos still on this device; never recordings or transcripts. Restore only after reviewing the confirmation. Picked Auto Backup files are verified before restoration; a file that fails verification leaves local data unchanged. Existing manual backup options are unchanged.
 
 Automatic backup files are written only to the selected folder; the web app stores the folder permission, not copies. iPhone Safari and Home Screen web apps cannot write automatically to a chosen Files folder. Use the regular manual export and **Save to Files** instead. Keep your exported files private.
+
+## Manual updater regression checks
+
+Run `npm ci --ignore-scripts && npm test` for the existing application suite and updater state regressions.
+
+The additional browser check serves two isolated apps on localhost with synthetic data. It checks a 390×844 viewport, offline reloads, a failed worker update, successful shell replacement, sibling registration/cache isolation, and note persistence. Install the optional test runner with `npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2`, then `npx playwright install chromium` and run `node tests/pwa-update-isolation.cjs`. Set `CHROMIUM_PATH` to use an existing Chromium executable; `PLAYWRIGHT_MODULE` can point to an existing Playwright module. No production service or user collection is used.
+
+With the same optional browser setup, `node tests/pwa-backup-compatibility.cjs` checks offline automatic-backup file restoration without folder setup, native and legacy imports, and separate picture export/import using synthetic data. The updater browser check also covers a failed core-asset installation retaining the prior offline shell.
+
+`node tests/pwa-save-recovery.cjs` uses the same optional browser setup to check ordinary offline photo edits under simulated collection/photo-storage failures. Saved bottles and pictures remain intact, drafts can be retried, shared photo references survive, and blank manual names are rejected. Legacy unnamed imports keep their existing “Untitled” fallback.
+
+`node tests/pwa-import-recovery.cjs` checks native/legacy imports and automatic recovery with synthetic primary storage failures. Inline photos are staged until the bottle write succeeds; separate picture replacements use one atomic photo transaction. The check covers picture-first imports, saved receipts, rollback and retry without changing backup formats.
+
+`node tests/pwa-import-status.cjs` checks full legacy/current backup fixtures, notes/correction partial-failure messages, timestamp-only failures and manual recovery when automatic-folder metadata is unavailable. The import status identifies optional fields that could not be restored; keep that backup and retry after freeing storage.
+
+`npm test` also covers synthetic external-writer interruptions and navigation fallback failures. `node tests/pwa-import-concurrency.cjs` checks overlapping imports and newer notes/corrections; `node tests/pwa-keyboard.cjs` checks modal keyboard boundaries and focus return. Native imports detect a changed collection before their final write and ask for retry; optional newer notes/corrections are kept. Native upserts merge the validated current stored collection, including rows saved by another tab before import; unreadable existing collections are refused without writes. This is optimistic conflict detection, not a multi-store transaction or cross-tab atomicity guarantee.
+
+`WINE_PRIOR_COMMIT=f61182c67de0840b5bbf0e56117a15b096ca691f node tests/pwa-release-matrix.cjs` uses the same optional browser setup for a real prior-code-to-current worker transition at 320/390px. It reads only an explicit named shell-asset list with `git show` at that complete commit, never a key file or repository inventory. It requires different real app/cache versions and checks populated records, photos, receipts, notes, corrections, offline/error startup and current/legacy/automatic recovery. Both the current checkout and exact prior Git objects must be available; no source/version substitutions, archive or working-tree source swap is used. A local proxy refuses external forwarding.
+
+`node tests/pwa-entry-concurrency.cjs` checks an ordinary photo save interrupted by another tab's native import, staged-photo cleanup, draft retention and retry. `node tests/pwa-notes-restore.cjs` checks that pending scratchpad saves cannot overwrite successful native/automatic recovery. `timeout 120s node tests/pwa-flow-matrix.cjs` checks primary controls at 280/320/390px with normal and controlled double CSS text sizes; this fixture does not simulate OS text settings or browser zoom. Use the same optional browser environment above.
+
+`node tests/pwa-editor-pictures.cjs` checks changed same-ID editor cancellation and explicit replacement, deletion and legacy timestamp defaults; add `--pictures` for stale-tab and transaction-time legacy picture links plus explicit-ID recovery with an unreadable collection, or `--delete` for unrelated concurrent rows/shared photos and unreadable-data refusal. A form only asks about replacement when its displayed bottle details changed or were deleted while open. Pictures retain their own format and replacement behavior.
+
+`node tests/pwa-export-preview.cjs` checks fresh native exports, receipts/notes/corrections and an independent native-plus-Pictures recovery roundtrip. Use `--pictures` for last-loaded photo recovery when storage is unreadable, `--photo` for delayed saved-image reads versus picked/removed drafts, `--missing` for partial photo-read failures, or `--excel`/`--excel-failure` for the local mocked spreadsheet writer interface. The spreadsheet fixture does not verify real XLSX binary encoding or CDN loading. Exports do not write collection storage; unreadable native/spreadsheet exports stop, while Pictures may recover known loaded images with an explicit warning.
+
+`node tests/pwa-photo-ordering.cjs` checks actual local photo decoding with bounded held completion callbacks; modes `--latest`, `--gate`, `--remove`, `--switch` and `--error` cover pending picks versus later choices, saved removal, switched editors and current/stale decode failures. The surviving choice is verified through Save and Export Pictures, with the other bottle/photo unchanged. Use the same optional browser setup above.

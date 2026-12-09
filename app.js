@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.2';
+  var APP_VERSION = '2.7.9';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -36,10 +36,16 @@
     bottles: [],
     draftPhoto: '',
     photoRemoved: false,
+    photoRevision: 0,
+    savingEntry: false,
+    editingBottleVersion: '',
     batch: [],
     batchDelivery: null
   };
   var notesTimer = null;
+  var notesRevision = 0;
+  var modalStack = [];
+  var modalOpeners = new WeakMap();
 
   function byId(id) { return document.getElementById(id); }
   function now() { return Date.now ? Date.now() : new Date().getTime(); }
@@ -115,18 +121,23 @@
     },
     apply:async raw=>{
       const idMap=new Map(raw.photos.map(p=>[p.id,crypto.randomUUID()]));
-      await photoDbAction('readwrite',store=>{for(const p of raw.photos)store.put(dataUrlToBlob(p.image),idMap.get(p.id));});
       const bottles=raw.bottles.map(b=>({...b,photoId:idMap.get(b.photoId)||b.photoId}));
       const correctionKey=window.CellarVoiceMemory?.key,keys=[NOTES_KEY,...(correctionKey?[correctionKey]:[])];
-      const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+      const previous=new Map(keys.map(k=>[k,localStorage.getItem(k)])),written=[];
+      let photosStaged=false;
       try{
-        localStorage.setItem(NOTES_KEY,raw.notes);
-        if(correctionKey)localStorage.setItem(correctionKey,JSON.stringify(raw.voiceCorrections));
+        await stagePhotos(raw.photos.map(p=>({id:idMap.get(p.id),image:p.image})));photosStaged=true;
+        localStorage.setItem(NOTES_KEY,raw.notes);written.push(NOTES_KEY);
+        if(correctionKey){localStorage.setItem(correctionKey,JSON.stringify(raw.voiceCorrections));written.push(correctionKey);}
         CellarInboxCore.saveBottles(localStorage,bottles,raw.receipts);
       }catch(e){
-        for(const [k,v] of previous){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}
-        await Promise.all([...idMap.values()].map(deletePhoto));throw e;
+        let rollbackFailed=false;
+        for(const k of written.reverse()){try{const v=previous.get(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(_){rollbackFailed=true;}}
+        if(photosStaged)await Promise.all([...idMap.values()].map(deletePhoto));
+        if(rollbackFailed)throw Error(e.message+' Some fields could not be rolled back; keep this file and retry after freeing storage.');
+        throw e;
       }
+      adoptRestoredNotes(raw.notes);
       state.bottles=bottles;renderList();updateCount();
       if(correctionKey)window.dispatchEvent(new CustomEvent('cellar-voice-memory'));
       return true;
@@ -155,22 +166,55 @@
     toast.timer = setTimeout(function () { element.classList.remove('show'); }, duration || 2200);
   }
 
+  function topModal() {
+    modalStack = modalStack.filter(function (modal) { return !modal.classList.contains('hidden'); });
+    return modalStack[modalStack.length - 1];
+  }
+
+  function modalFocusables(modal) {
+    return Array.from(modal.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')).filter(function (element) {
+      return !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0;
+    });
+  }
+
+  function focusModal(modal) {
+    var target = modal.querySelector('#entryForm [name="name"],#notesArea') || modalFocusables(modal)[0] || modal.querySelector('[role="dialog"]') || modal;
+    if (target.tabIndex < 0) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }
+
   function openModal(id) {
     var modal = byId(id);
     if (!modal) return;
+    if (modal.classList.contains('hidden')) modalOpeners.set(modal, document.activeElement);
+    modalStack = modalStack.filter(function (item) { return item !== modal; });
+    modalStack.push(modal);
+    modal.style.zIndex = String(50 + modalStack.length);
     modal.classList.remove('hidden');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    focusModal(modal);
   }
 
   function closeModal(modal) {
     if (!modal) return;
-    if (modal.id === 'entryModal') window.dispatchEvent(new CustomEvent('cellar-entry-close'));
+    if (modal.id === 'entryModal') {
+      state.photoRevision += 1;
+      window.dispatchEvent(new CustomEvent('cellar-entry-close'));
+    }
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
-    // The photo viewer stacks on top of the entry sheet — only restore
-    // page scrolling once no modal is left open.
-    if (!document.querySelector('.modal:not(.hidden)')) document.body.style.overflow = '';
+    modalStack = modalStack.filter(function (item) { return item !== modal; });
+    if (!topModal()) document.body.style.overflow = '';
+    var opener = modalOpeners.get(modal);
+    if (opener && !opener.isConnected && opener.dataset && opener.dataset.id) {
+      var id = opener.dataset.id;
+      opener = Array.from(document.querySelectorAll('.card')).find(function (card) { return card.dataset.id === id; });
+    }
+    if (topModal() && (!opener || !topModal().contains(opener))) focusModal(topModal());
+    else if (opener && opener.isConnected && opener.tabIndex >= 0 && !opener.closest('.modal.hidden')) opener.focus({ preventScroll: true });
+    else if (topModal()) focusModal(topModal());
+    else byId('addBtn').focus({ preventScroll: true });
   }
 
   function styleLabel(bottle) {
@@ -240,17 +284,8 @@
 
   function orderedGroupNames(groups) {
     var result = [];
-    if (state.category === 'wine') {
-      TYPES.wine.forEach(function (type) {
-        if (groups[type]) result.push(type);
-        (WINE_STYLES[type] || []).forEach(function (style) {
-          var name = type + ' · ' + style;
-          if (groups[name]) result.push(name);
-        });
-      });
-    } else {
-      TYPES[state.category].forEach(function (type) { if (groups[type]) result.push(type); });
-    }
+    // Wine returns through wineListHtml before this non-wine grouping helper is called.
+    TYPES[state.category].forEach(function (type) { if (groups[type]) result.push(type); });
     Object.keys(groups).forEach(function (name) {
       if (name !== '__cellar__' && result.indexOf(name) < 0) result.push(name);
     });
@@ -640,7 +675,7 @@
         var tx = db.transaction(PHOTO_STORE, mode);
         var store = tx.objectStore(PHOTO_STORE);
         var request;
-        try { request = action(store); } catch (error) { db.close(); reject(error); return; }
+        try { request = action(store); } catch (error) { try { tx.abort(); } catch (_) {} db.close(); reject(error); return; }
         tx.oncomplete = function () { db.close(); resolve(request ? request.result : undefined); };
         tx.onerror = function () { db.close(); reject(new Error('Could not use photo storage')); };
         tx.onabort = tx.onerror;
@@ -667,9 +702,17 @@
     });
   }
 
-  function savePhoto(photoId, dataUrl) {
-    if (!photoId || !dataUrl) return Promise.resolve('');
-    return photoDbAction('readwrite', function (store) { return store.put(dataUrlToBlob(dataUrl), photoId); }).then(function () { return photoId; });
+  function stagePhotos(items) {
+    if (!items.length) return Promise.resolve();
+    return photoDbAction('readwrite', function (store) {
+      items.forEach(function (item) { store.add(dataUrlToBlob(item.image), item.id); });
+    });
+  }
+
+  function stagePhoto(dataUrl) {
+    var photoId = 'photo_' + uid();
+    // Never overwrite an image referenced by a saved bottle while its edit is pending.
+    return stagePhotos([{ id: photoId, image: dataUrl }]).then(function () { return photoId; });
   }
 
   function loadPhoto(photoId) {
@@ -721,6 +764,9 @@
   }
 
   function setPhotoPreview(dataUrl) {
+    state.photoRevision += 1;
+    var submit = document.querySelector('#entryForm button[type="submit"]');
+    if (submit && !state.savingEntry) submit.disabled = false;
     var preview = byId('photoPreview');
     var remove = byId('removePhotoBtn');
     // Keep photo data out of forms and out of localStorage bottle records.
@@ -740,6 +786,12 @@
     }
   }
 
+  function bottleEditVersion(bottle) {
+    if (!bottle) return '';
+    // Legacy records can acquire default timestamps when normalized. Compare details.
+    return JSON.stringify(Object.assign({}, bottle, { createdAt: 0, updatedAt: 0 }));
+  }
+
   function openEntry(id) {
     var form = byId('entryForm');
     if (!form) return;
@@ -748,6 +800,7 @@
     state.draftPhoto = '';
     state.photoRemoved = false;
     var bottle = id ? state.bottles.find(function (item) { return item.id === id; }) : null;
+    state.editingBottleVersion = bottleEditVersion(bottle);
     var category = bottle ? bottle.category : state.category;
     form.elements.id.value = bottle ? bottle.id : '';
     form.elements.category.value = category;
@@ -765,8 +818,9 @@
       form.elements.yearDrank.value = bottle.yearDrank === null ? '' : bottle.yearDrank;
       setPhotoPreview(bottle.photo || '');
       if (!bottle.photo && bottle.photoId) {
+        var previewRevision = state.photoRevision;
         loadPhoto(bottle.photoId).then(function (dataUrl) {
-          if (form.elements.id.value === bottle.id && dataUrl) setPhotoPreview(dataUrl);
+          if (form.elements.id.value === bottle.id && state.photoRevision === previewRevision && dataUrl) setPhotoPreview(dataUrl);
         }).catch(function () { toast('Could not load saved picture'); });
       }
     } else {
@@ -799,6 +853,9 @@
   function saveEntry(event) {
     event.preventDefault();
     var form = event.target;
+    if (state.savingEntry) return;
+    var name = formValue(form, 'name').trim();
+    if (!name) { toast('Enter a bottle name'); form.elements.name.focus(); return; }
     var rating = numberOrNull(formValue(form, 'rating'));
     if (rating !== null && (rating < 0 || rating > 5)) {
       toast('Rating must be between 0 and 5');
@@ -807,7 +864,14 @@
     if (rating !== null) rating = Math.round(rating * 100) / 100;
     var id = formValue(form, 'id');
     var category = formValue(form, 'category') || state.category;
-    var existing = id ? state.bottles.find(function (item) { return item.id === id; }) : null;
+    var collectionBefore, currentBottles;
+    try {
+      collectionBefore = localStorage.getItem(CellarInboxCore.COLLECTION_KEY);
+      currentBottles = CellarInboxCore.readCollection({ getItem: function () { return collectionBefore; } }).bottles.map(normalizeBottle);
+    } catch (error) { toast('Could not read the current collection. Restore a backup before saving.'); return; }
+    var existing = id ? currentBottles.find(function (item) { return item.id === id; }) : null;
+    if (id && bottleEditVersion(existing) !== state.editingBottleVersion &&
+        !confirm('This bottle changed or was deleted since you opened it. Replace its current details with this form?')) return;
     var wantToTry = !!(form.elements.wantToTry && form.elements.wantToTry.checked);
     var cellar = !wantToTry && !!(form.elements.cellar && form.elements.cellar.checked);
     var bottle = normalizeBottle({
@@ -815,14 +879,14 @@
       category: category,
       type: formValue(form, 'type'),
       subtype: category === 'wine' ? formValue(form, 'subtype') : '',
-      name: formValue(form, 'name').trim(),
+      name: name,
       cellar: cellar,
       wantToTry: wantToTry,
       rating: cellar || wantToTry ? null : rating,
       notes: formValue(form, 'notes').trim(),
       tastingSources: (existing ? existing.tastingSources : []).concat(window.CellarTasting && CellarTasting.approvedSources ? CellarTasting.approvedSources() : []).filter(function (item, index, all) { return formValue(form, 'notes').indexOf(item.summary) >= 0 && all.findIndex(function (other) { return other.url === item.url && other.summary === item.summary; }) === index; }),
       photo: '',
-      photoId: state.draftPhoto ? (id || '') : (state.photoRemoved ? '' : (existing ? existing.photoId : '')),
+      photoId: state.photoRemoved ? '' : (existing ? existing.photoId : ''),
       price: numberOrNull(formValue(form, 'price')),
       priceYear: numberOrNull(formValue(form, 'priceYear')),
       yearBought: numberOrNull(formValue(form, 'yearBought')),
@@ -830,28 +894,44 @@
       createdAt: existing ? existing.createdAt : now(),
       updatedAt: now()
     });
-    if (state.draftPhoto) bottle.photoId = bottle.id;
-    if (!bottle.name) { toast('Enter a bottle name'); return; }
-    var next = state.bottles.slice();
+    var next = currentBottles.slice();
     var index = next.findIndex(function (item) { return item.id === bottle.id; });
     if (index >= 0) next[index] = bottle; else next.push(bottle);
     var oldPhotoId = existing ? existing.photoId : '';
-    if (state.photoRemoved && oldPhotoId) deletePhoto(oldPhotoId);
-    var photoWork = state.draftPhoto ? savePhoto(bottle.id, state.draftPhoto) : Promise.resolve('');
+    var draftPhoto = state.draftPhoto;
+    var stagedPhotoId = '';
+    var committed = false;
+    var submit = form.querySelector('button[type="submit"]');
+    state.savingEntry = true;
+    if (submit) submit.disabled = true;
+    var photoWork = draftPhoto ? stagePhoto(draftPhoto).then(function (photoId) {
+      stagedPhotoId = photoId;
+      bottle.photoId = photoId;
+    }) : Promise.resolve();
     photoWork.then(function () {
-      if (oldPhotoId && oldPhotoId !== bottle.photoId) deletePhoto(oldPhotoId);
-      if (!persistBottles(next)) return;
-      if (state.draftPhoto && bottle.photoId) thumbCache[bottle.photoId] = state.draftPhoto;
+      if (localStorage.getItem(CellarInboxCore.COLLECTION_KEY) !== collectionBefore) {
+        toast('Collection changed while saving. Your draft is kept. Review and retry.', 6000);
+        return stagedPhotoId ? deletePhoto(stagedPhotoId) : undefined;
+      }
+      if (!persistBottles(next)) return stagedPhotoId ? deletePhoto(stagedPhotoId) : undefined;
+      committed = true;
+      if (draftPhoto && bottle.photoId) thumbCache[bottle.photoId] = draftPhoto;
       state.bottles = next;
+      // A shared legacy photo may still be referenced by a different bottle.
+      if (oldPhotoId && oldPhotoId !== bottle.photoId && !next.some(function (item) { return item.photoId === oldPhotoId; })) deletePhoto(oldPhotoId);
       state.draftPhoto = '';
       state.photoRemoved = false;
-      closeModal(byId('entryModal'));
       renderList();
       updateCount();
+      closeModal(byId('entryModal'));
       toast(existing ? 'Updated' : 'Saved');
     }).catch(function (error) {
       console.error(error);
       toast('Picture could not be saved. Try a screenshot or remove the picture.', 4200);
+      if (stagedPhotoId && !committed) return deletePhoto(stagedPhotoId);
+    }).finally(function () {
+      state.savingEntry = false;
+      if (submit) submit.disabled = false;
     });
   }
 
@@ -859,14 +939,17 @@
     var form = byId('entryForm');
     var id = form ? formValue(form, 'id') : '';
     if (!id || !confirm('Delete this bottle? This cannot be undone.')) return;
-    var bottle = state.bottles.find(function (item) { return item.id === id; });
-    var next = state.bottles.filter(function (item) { return item.id !== id; });
+    var currentBottles;
+    try { currentBottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); }
+    catch (error) { toast('Could not read the current collection. Restore a backup before deleting.'); return; }
+    var bottle = currentBottles.find(function (item) { return item.id === id; });
+    var next = currentBottles.filter(function (item) { return item.id !== id; });
     if (!persistBottles(next)) return;
-    if (bottle && bottle.photoId) deletePhoto(bottle.photoId);
+    if (bottle && bottle.photoId && !next.some(function (item) { return item.photoId === bottle.photoId; })) deletePhoto(bottle.photoId);
     state.bottles = next;
-    closeModal(byId('entryModal'));
     renderList();
     updateCount();
+    closeModal(byId('entryModal'));
     toast('Deleted');
   }
 
@@ -960,10 +1043,23 @@
     setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
   }
 
+  function readExportCollection() {
+    try {
+      var collection = CellarInboxCore.readCollection(localStorage);
+      return Object.assign({}, collection, { bottles: collection.bottles.map(normalizeBottle) });
+    }
+    catch (error) {
+      toast('Could not read the current collection. No backup exported. Keep your existing backups. Export Pictures may recover last loaded images.', 6000);
+      return null;
+    }
+  }
+
   function exportJson() {
     // Pictures ship in their own package (Export Pictures) so this core
     // backup stays small enough to email or AirDrop without trouble.
-    var bottles = state.bottles.map(function (bottle) {
+    var collection = readExportCollection();
+    if (!collection) return;
+    var bottles = collection.bottles.map(function (bottle) {
       var copy = Object.assign({}, bottle);
       if (copy.photo) { copy.photoId = copy.photoId || copy.id; copy.photo = ''; }
       return copy;
@@ -971,33 +1067,46 @@
     var corrections;
     try { corrections = window.CellarVoiceMemory ? CellarVoiceMemory.exportData() : undefined; }
     catch (error) { toast(error.message); return; }
-    var payload = { app: 'cellar', version: 6, deliveryReceipts: CellarInboxCore.readCollection(localStorage).receipts, voiceCorrections: corrections, exportedAt: new Date().toISOString(), photos: 'separate', bottles: bottles, notes: loadNotes() };
+    var payload = { app: 'cellar', version: 6, deliveryReceipts: collection.receipts, voiceCorrections: corrections, exportedAt: new Date().toISOString(), photos: 'separate', bottles: bottles, notes: loadNotes() };
     download(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'cellar-backup-' + dateStamp() + '.json');
-    var hasPhotos = state.bottles.some(function (bottle) { return bottle.photoId || bottle.photo; });
+    var hasPhotos = bottles.some(function (bottle) { return bottle.photoId || bottle.photo; });
     toast(hasPhotos ? 'Backup exported. Use Export Pictures for photos.' : 'Backup exported', 3200);
   }
 
   function exportPhotos() {
     toast('Packing pictures…');
-    var jobs = state.bottles.map(function (bottle) {
+    var bottles, fromLoadedCollection = false;
+    try { bottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); }
+    catch (error) { bottles = state.bottles; fromLoadedCollection = true; }
+    var jobs = bottles.map(function (bottle) {
       // Legacy bottles may still carry the picture inline; everything newer
       // lives in IndexedDB under the bottle's photoId.
       if (bottle.photo) return Promise.resolve({ id: bottle.photoId || bottle.id, dataUrl: bottle.photo });
       if (!bottle.photoId) return Promise.resolve(null);
       return loadPhoto(bottle.photoId).then(function (dataUrl) {
-        return dataUrl ? { id: bottle.photoId, dataUrl: dataUrl } : null;
-      }).catch(function () { return null; });
+        return { id: bottle.photoId, dataUrl: dataUrl };
+      }).catch(function () { return { id: bottle.photoId, dataUrl: '' }; });
     });
     Promise.all(jobs).then(function (items) {
       var photos = {};
-      var count = 0;
+      var count = 0, seen = new Set(), missingIds = new Set();
       items.forEach(function (item) {
-        if (item && item.dataUrl && !photos[item.id]) { photos[item.id] = item.dataUrl; count += 1; }
+        if (!item) return;
+        if (item.dataUrl) {
+          if (!seen.has(item.id)) { photos[item.id] = item.dataUrl; count += 1; seen.add(item.id); }
+          missingIds.delete(item.id);
+        } else if (!seen.has(item.id)) missingIds.add(item.id);
       });
-      if (!count) { toast('No pictures to export yet'); return; }
+      var missing = missingIds.size;
+      if (!count) {
+        toast(fromLoadedCollection ? 'No pictures recovered. Stored collection unreadable; keep your backups.' : missing ? 'Pictures could not be read. Keep your backups and retry Export Pictures.' : 'No pictures to export yet', 6000);
+        return;
+      }
       var payload = { app: 'cellar', kind: 'photos', version: 1, exportedAt: new Date().toISOString(), photos: photos };
       download(new Blob([JSON.stringify(payload)], { type: 'application/json' }), 'cellar-photos-' + dateStamp() + '.json');
-      toast(count + (count === 1 ? ' picture' : ' pictures') + ' exported');
+      toast(count + (count === 1 ? ' picture' : ' pictures') + ' exported' +
+        (fromLoadedCollection ? ' from last loaded collection. Stored collection unreadable; keep your other backups.' : '') +
+        (missing ? '. ' + missing + ' could not be read. Keep your backups and retry Export Pictures.' : ''), fromLoadedCollection || missing ? 6000 : undefined);
     });
   }
 
@@ -1008,10 +1117,22 @@
     if (!ids.length) { toast('No pictures found in that file'); return; }
     if (!confirm('Import ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures') + '? Existing pictures for the same bottles will be replaced.')) return;
     toast('Restoring pictures…');
-    Promise.all(ids.map(function (id) { return savePhoto(id, photos[id]); })).then(function () {
-      ids.forEach(function (id) { delete thumbCache[id]; });
+    var replacements = new Map(ids.map(function (id) { return [id, photos[id]]; }));
+    var currentBottles = null;
+    photoDbAction('readwrite', function (store) {
+      // Resolve legacy bottle-ID aliases when the transaction starts, using storage.
+      // Keep explicit photo-ID recovery usable even if the collection is unreadable.
+      try { currentBottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); } catch (_) {}
+      (currentBottles || []).forEach(function (bottle) {
+        if (ids.indexOf(bottle.id) >= 0 && bottle.photoId && ids.indexOf(bottle.photoId) < 0) replacements.set(bottle.photoId, photos[bottle.id]);
+      });
+      replacements.forEach(function (image, id) { store.put(dataUrlToBlob(image), id); });
+    }).then(function () {
+      replacements.forEach(function (_, id) { delete thumbCache[id]; });
+      if (currentBottles) { state.bottles = currentBottles; updateCount(); }
       renderList();
-      toast('Imported ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures'));
+      toast('Imported ' + ids.length + (ids.length === 1 ? ' picture' : ' pictures') +
+        (currentBottles ? '' : '. Collection unreadable; legacy bottle links were not updated.'), currentBottles ? undefined : 6000);
     }).catch(function (error) {
       console.error(error);
       toast('Some pictures could not be saved. Try again with more free space.', 4200);
@@ -1032,30 +1153,59 @@
         var incoming = Array.isArray(parsed) ? parsed : parsed.bottles;
         if (!Array.isArray(incoming)) throw new Error('Invalid backup');
         var restoredReceipts = (parsed.deliveryReceipts || []).map(CellarInboxCore.validateReceipt);
+        var collectionBefore = localStorage.getItem(CellarInboxCore.COLLECTION_KEY);
+        // Merge the validated storage snapshot, not a possibly stale tab's view.
+        // Read errors must abort; loadBottles intentionally hides errors on startup.
+        var currentBottles = CellarInboxCore.readCollection({ getItem: function () { return collectionBefore; } }).bottles.map(normalizeBottle);
+        var notesBefore = loadNotes(), notesRevisionBefore = notesRevision;
+        var correctionKey = window.CellarVoiceMemory && CellarVoiceMemory.key;
+        var correctionsBefore = correctionKey ? localStorage.getItem(correctionKey) : null;
         var voicePlan = parsed.voiceCorrections && window.CellarVoiceMemory ? CellarVoiceMemory.mergePlan(parsed.voiceCorrections) : null;
         if (!confirm('Import ' + incoming.length + ' bottles? Existing entries with the same ID will be replaced.')) return;
         var byIdMap = {};
-        state.bottles.forEach(function (bottle) { byIdMap[bottle.id] = bottle; });
-        var photoJobs = [];
+        currentBottles.forEach(function (bottle) { byIdMap[bottle.id] = bottle; });
+        var photoCopies = [], oldPhotoIds = [];
         incoming.map(normalizeBottle).forEach(function (bottle) {
           if (bottle.photo) {
-            bottle.photoId = bottle.id;
-            photoJobs.push(savePhoto(bottle.id, bottle.photo));
+            if (byIdMap[bottle.id] && byIdMap[bottle.id].photoId) oldPhotoIds.push(byIdMap[bottle.id].photoId);
+            bottle.photoId = 'photo_' + uid();
+            photoCopies.push({ id: bottle.photoId, image: bottle.photo });
             bottle.photo = '';
           }
           byIdMap[bottle.id] = bottle;
         });
-        Promise.all(photoJobs).then(function () {
+        var photosStaged = false, committed = false;
+        stagePhotos(photoCopies).then(function () {
+          photosStaged = true;
           var next = Object.keys(byIdMap).map(function (id) { return byIdMap[id]; });
-          if (!persistBottles(next, restoredReceipts)) return;
+          if (localStorage.getItem(CellarInboxCore.COLLECTION_KEY) !== collectionBefore) {
+            toast('Collection changed during import. Nothing imported. Retry this file.', 6000);
+            return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+          }
+          if (!persistBottles(next, restoredReceipts)) return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+          committed = true;
           state.bottles = next;
-          if (parsed && typeof parsed.notes === 'string') saveNotes(parsed.notes);
-          var voiceError = '';
-          if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { voiceError = error.message; } }
+          oldPhotoIds.concat(photoCopies.map(function (item) { return item.id; })).forEach(function (id) {
+            if (!next.some(function (bottle) { return bottle.photoId === id; })) deletePhoto(id);
+          });
+          var warnings = [];
+          if (parsed && typeof parsed.notes === 'string' && (notesRevision !== notesRevisionBefore || loadNotes() !== notesBefore)) warnings.push('Newer notes kept. Backup notes not restored.');
+          else if (parsed && typeof parsed.notes === 'string') {
+            var notesResult = saveNotes(parsed.notes);
+            if (notesResult.saved) adoptRestoredNotes(parsed.notes);
+            if (!notesResult.saved) warnings.push('Notes not restored. Free storage and import again.');
+            else if (!notesResult.timeSaved) warnings.push('Notes restored, but saved time was not updated.');
+          }
+          if (voicePlan && localStorage.getItem(correctionKey) !== correctionsBefore) warnings.push('Newer corrections kept. Backup corrections not restored.');
+          else if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { warnings.push('Corrections not restored: ' + error.message); } }
           renderList();
           updateCount();
-          toast('Imported ' + incoming.length + ' bottles' + (voiceError ? '. Corrections not restored: ' + voiceError : ''));
-        }).catch(function () { toast('Import worked, but some pictures could not be saved'); });
+          toast('Imported ' + incoming.length + ' bottles' + (warnings.length ? '. ' + warnings.join(' ') : ''), warnings.length ? 6000 : undefined);
+        }).catch(function (error) {
+          console.error(error);
+          toast(committed ? 'Bottles imported. Refresh to review the collection.' : 'Pictures could not be saved. No bottles were imported.');
+          if (photosStaged && !committed) return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+        });
       } catch (error) {
         console.error(error);
         toast('That backup file is not valid');
@@ -1083,12 +1233,16 @@
   }
 
   function exportExcel() {
+    var libraryReady = false;
     toast('Preparing spreadsheet…');
     loadExcelLibrary().then(function (XLSX) {
       if (!XLSX) throw new Error('Excel library unavailable');
+      libraryReady = true;
+      var collection = readExportCollection();
+      if (!collection) return;
       var workbook = XLSX.utils.book_new();
       ['wine', 'sake', 'liquor'].forEach(function (category) {
-        var rows = state.bottles.filter(function (bottle) { return bottle.category === category; }).map(function (bottle) {
+        var rows = collection.bottles.filter(function (bottle) { return bottle.category === category; }).map(function (bottle) {
           return {
             Name: bottle.name,
             Type: bottle.type,
@@ -1096,7 +1250,7 @@
             Status: bottle.wantToTry ? 'Want to try' : bottle.cellar ? 'In cellar' : 'Tasted',
             Rating: bottle.cellar || bottle.wantToTry ? '' : (bottle.rating === null ? '' : bottle.rating),
             'Tasting Note': bottle.notes,
-            Picture: (bottle.photo || bottle.photoId) ? 'Included in JSON backup' : '',
+            Picture: (bottle.photo || bottle.photoId) ? 'Export Pictures separately' : '',
             Price: bottle.price === null ? '' : bottle.price,
             'Price Year': bottle.priceYear === null ? '' : bottle.priceYear,
             'Year Bought': bottle.yearBought === null ? '' : bottle.yearBought,
@@ -1113,20 +1267,29 @@
       toast('Spreadsheet exported');
     }).catch(function (error) {
       console.error(error);
-      toast('Excel export needs an internet connection once', 3600);
+      toast(libraryReady ? 'Spreadsheet could not be exported. Your data is unchanged. Use JSON backup or try again.' : 'Excel export needs an internet connection once', 6000);
     });
   }
 
   function loadNotes() {
     try { return localStorage.getItem(NOTES_KEY) || ''; } catch (error) { return ''; }
   }
+  function adoptRestoredNotes(value) {
+    clearTimeout(notesTimer);
+    notesRevision += 1;
+    var area = byId('notesArea');
+    if (area) area.value = value;
+  }
   function saveNotes(value) {
-    try {
-      localStorage.setItem(NOTES_KEY, value || '');
-      localStorage.setItem(NOTES_SAVED_AT_KEY, String(now()));
-      autoBackup.capture();
-      updateNotesTime();
-    } catch (error) { toast('Could not save notes'); }
+    try { localStorage.setItem(NOTES_KEY, value || ''); }
+    catch (error) { toast('Could not save notes'); return { saved: false, timeSaved: false }; }
+    var timeSaved = true;
+    try { localStorage.setItem(NOTES_SAVED_AT_KEY, String(now())); updateNotesTime(); }
+    catch (error) { timeSaved = false; }
+    // A timestamp failure must not conceal a successful notes write or skip its backup.
+    autoBackup.capture();
+    if (!timeSaved) toast('Notes saved. Saved time could not be updated.');
+    return { saved: true, timeSaved: timeSaved };
   }
   function updateNotesTime() {
     var element = byId('notesSavedAt');
@@ -1145,16 +1308,36 @@
     if (!confirm('Install the latest app version? Your locally stored bottles, pictures and notes will not be removed.')) return;
     var button = byId('updateBtn');
     if (button) { button.disabled = true; button.textContent = 'Updating…'; }
-    var work = [];
-    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-      work.push(navigator.serviceWorker.getRegistrations().then(function (registrations) {
-        return Promise.all(registrations.map(function (registration) { return registration.unregister(); }));
-      }));
+    var work = Promise.resolve();
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      var scope = new URL('./', location.href).href;
+      work = navigator.serviceWorker.getRegistration(scope).then(function (registration) {
+        // getRegistration may return an ancestor scope. Never operate on another app.
+        if (!registration || registration.scope !== scope) throw new Error('Wine service worker is not ready.');
+        return registration.update().then(function () {
+          var worker = registration.installing || registration.waiting;
+          if (!worker || worker.state === 'activated') return;
+          return new Promise(function (resolve, reject) {
+            var timer = setTimeout(function () { finish(new Error('Update installation timed out.')); }, 30000);
+            function finish(error) {
+              clearTimeout(timer);
+              worker.removeEventListener('statechange', changed);
+              if (error) reject(error); else resolve();
+            }
+            function changed() {
+              if (worker.state === 'activated') finish();
+              else if (worker.state === 'redundant') finish(new Error('Update installation failed.'));
+              else if (worker.state === 'installed') worker.postMessage({ type: 'SKIP_WAITING' });
+            }
+            worker.addEventListener('statechange', changed);
+            changed();
+          });
+        });
+      });
     }
-    if (window.caches && caches.keys) {
-      work.push(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (key) { return key.indexOf('cellar-v') === 0; }).map(function (key) { return caches.delete(key); })); }));
-    }
-    Promise.all(work).then(function () {
+    // The worker replaces its shell only after a successful install. Keeping the
+    // current registration/cache preserves offline access when the check fails.
+    work.then(function () {
       localStorage.setItem(LAST_UPDATED_KEY, String(now()));
       var separator = location.href.indexOf('?') >= 0 ? '&' : '?';
       location.replace(location.href.split('#')[0] + separator + '_v=' + now().toString(36));
@@ -1239,16 +1422,21 @@
       target.value = '';
     } else if ((target.id === 'photoInput' || target.id === 'photoLibraryInput') && target.files && target.files[0]) {
       var submit = document.querySelector('#entryForm button[type="submit"]');
+      var requestRevision = ++state.photoRevision;
       if (submit) submit.disabled = true;
       toast('Optimizing picture…');
       processPhoto(target.files[0]).then(function (dataUrl) {
+        if (state.photoRevision !== requestRevision) return;
         setPhotoPreview(dataUrl);
+        requestRevision = state.photoRevision;
         toast('Picture added');
       }).catch(function (error) {
+        if (state.photoRevision !== requestRevision) return;
         console.error(error);
         toast(error.message || 'Could not add picture');
       }).then(function () {
-        if (submit) submit.disabled = false;
+        if (state.photoRevision !== requestRevision) return;
+        if (submit && !state.savingEntry) submit.disabled = false;
         target.value = '';
       });
     }
@@ -1260,8 +1448,10 @@
     if (target.id === 'searchInput') { state.search = target.value; renderList(); }
     else if (target.name === 'rating') updateStars(target.value);
     else if (target.id === 'notesArea') {
+      notesRevision += 1;
       clearTimeout(notesTimer);
-      notesTimer = setTimeout(function () { saveNotes(target.value); }, 400);
+      var revision = notesRevision;
+      notesTimer = setTimeout(function () { if (revision === notesRevision) saveNotes(target.value); }, 400);
     }
   }
 
@@ -1328,8 +1518,21 @@
     document.addEventListener('input', handleInput);
     var entryForm = byId('entryForm');
     if (entryForm) entryForm.addEventListener('submit', saveEntry);
+    document.addEventListener('focusin', function (event) {
+      if (document.querySelector('dialog[open]')) return;
+      var modal = topModal();
+      if (modal && !modal.contains(event.target)) focusModal(modal);
+    });
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') document.querySelectorAll('.modal:not(.hidden)').forEach(closeModal);
+      if (document.querySelector('dialog[open]')) return;
+      var modal = topModal();
+      if (event.key === 'Escape' && modal) { event.preventDefault(); closeModal(modal); return; }
+      if (event.key === 'Tab' && modal) {
+        var items = modalFocusables(modal), first = items[0], last = items[items.length - 1];
+        if (!first) { event.preventDefault(); focusModal(modal); return; }
+        if (event.shiftKey && (event.target === first || !modal.contains(event.target))) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && (event.target === last || !modal.contains(event.target))) { event.preventDefault(); first.focus(); }
+      }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.classList && event.target.classList.contains('card')) {
         event.preventDefault(); openEntry(event.target.dataset.id);
       }

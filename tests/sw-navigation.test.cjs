@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+function setup(cached,network){const listeners={},puts=[],opened=[],scope='https://example.test/wine/';const key=request=>new URL(typeof request==='string'?request:request.url,scope).href;
+ const cache={match:async request=>cached&&key(request)===scope+'index.html'?new Response('<title>Synthetic healthy shell</title>',{headers:{'Content-Type':'text/html'}}):undefined,put:async(...args)=>puts.push(args)};
+ const caches={open:async name=>{opened.push(name);return cache;},match:cache.match};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{URL,Response,caches,fetch:network,self:{addEventListener:(name,fn)=>listeners[name]=fn}});
+ const request={method:'GET',url:scope+'?manual-check=1',mode:'navigate'};return {puts,opened,async navigate(){let result;listeners.fetch({request,respondWith:promise=>result=promise});return result;}};
+}
+test('resolved HTTP503 returns a healthy navigation fallback without replacing it',async()=>{const state=setup(true,async()=>new Response('Synthetic outage',{status:503}));const response=await state.navigate();assert.equal(response.status,200);assert.match(await response.text(),/Synthetic healthy shell/);assert.equal(state.puts.length,0);assert.ok(state.opened.length>0);assert.ok(state.opened.every(name=>/^cellar-v\d+$/.test(name)));});
+test('true offline returns a healthy navigation fallback',async()=>{const state=setup(true,async()=>{throw Error('Synthetic offline');});const response=await state.navigate();assert.equal(response.status,200);assert.match(await response.text(),/Synthetic healthy shell/);});
+test('without a healthy shell HTTP503 remains503 and offline is a network error',async()=>{const failed=setup(false,async()=>new Response('Synthetic outage',{status:503}));assert.equal((await failed.navigate()).status,503);const offline=setup(false,async()=>{throw Error('Synthetic offline');});assert.equal((await offline.navigate()).type,'error');});
