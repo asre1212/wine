@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.4';
+  var APP_VERSION = '2.7.5';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -135,6 +135,7 @@
         if(rollbackFailed)throw Error(e.message+' Some fields could not be rolled back; keep this file and retry after freeing storage.');
         throw e;
       }
+      adoptRestoredNotes(raw.notes);
       state.bottles=bottles;renderList();updateCount();
       if(correctionKey)window.dispatchEvent(new CustomEvent('cellar-voice-memory'));
       return true;
@@ -847,7 +848,12 @@
     if (rating !== null) rating = Math.round(rating * 100) / 100;
     var id = formValue(form, 'id');
     var category = formValue(form, 'category') || state.category;
-    var existing = id ? state.bottles.find(function (item) { return item.id === id; }) : null;
+    var collectionBefore, currentBottles;
+    try {
+      collectionBefore = localStorage.getItem(CellarInboxCore.COLLECTION_KEY);
+      currentBottles = CellarInboxCore.readCollection({ getItem: function () { return collectionBefore; } }).bottles.map(normalizeBottle);
+    } catch (error) { toast('Could not read the current collection. Restore a backup before saving.'); return; }
+    var existing = id ? currentBottles.find(function (item) { return item.id === id; }) : null;
     var wantToTry = !!(form.elements.wantToTry && form.elements.wantToTry.checked);
     var cellar = !wantToTry && !!(form.elements.cellar && form.elements.cellar.checked);
     var bottle = normalizeBottle({
@@ -870,7 +876,7 @@
       createdAt: existing ? existing.createdAt : now(),
       updatedAt: now()
     });
-    var next = state.bottles.slice();
+    var next = currentBottles.slice();
     var index = next.findIndex(function (item) { return item.id === bottle.id; });
     if (index >= 0) next[index] = bottle; else next.push(bottle);
     var oldPhotoId = existing ? existing.photoId : '';
@@ -885,6 +891,10 @@
       bottle.photoId = photoId;
     }) : Promise.resolve();
     photoWork.then(function () {
+      if (localStorage.getItem(CellarInboxCore.COLLECTION_KEY) !== collectionBefore) {
+        toast('Collection changed while saving. Your draft is kept. Review and retry.', 6000);
+        return stagedPhotoId ? deletePhoto(stagedPhotoId) : undefined;
+      }
       if (!persistBottles(next)) return stagedPhotoId ? deletePhoto(stagedPhotoId) : undefined;
       committed = true;
       if (draftPhoto && bottle.photoId) thumbCache[bottle.photoId] = draftPhoto;
@@ -1128,6 +1138,7 @@
           if (parsed && typeof parsed.notes === 'string' && (notesRevision !== notesRevisionBefore || loadNotes() !== notesBefore)) warnings.push('Newer notes kept. Backup notes not restored.');
           else if (parsed && typeof parsed.notes === 'string') {
             var notesResult = saveNotes(parsed.notes);
+            if (notesResult.saved) adoptRestoredNotes(parsed.notes);
             if (!notesResult.saved) warnings.push('Notes not restored. Free storage and import again.');
             else if (!notesResult.timeSaved) warnings.push('Notes restored, but saved time was not updated.');
           }
@@ -1204,6 +1215,12 @@
 
   function loadNotes() {
     try { return localStorage.getItem(NOTES_KEY) || ''; } catch (error) { return ''; }
+  }
+  function adoptRestoredNotes(value) {
+    clearTimeout(notesTimer);
+    notesRevision += 1;
+    var area = byId('notesArea');
+    if (area) area.value = value;
   }
   function saveNotes(value) {
     try { localStorage.setItem(NOTES_KEY, value || ''); }
@@ -1370,7 +1387,8 @@
     else if (target.id === 'notesArea') {
       notesRevision += 1;
       clearTimeout(notesTimer);
-      notesTimer = setTimeout(function () { saveNotes(target.value); }, 400);
+      var revision = notesRevision;
+      notesTimer = setTimeout(function () { if (revision === notesRevision) saveNotes(target.value); }, 400);
     }
   }
 

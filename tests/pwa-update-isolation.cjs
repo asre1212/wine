@@ -19,6 +19,7 @@ const server=http.createServer((req,res)=>{
  if(url.pathname.startsWith('/sibling/')){res.setHeader('Content-Type',url.pathname.endsWith('sw.js')?'text/javascript':'text/html');return res.end(url.pathname.endsWith('sw.js')?siblingWorker:'<!doctype html><title>Sibling</title><h1>Sibling offline shell</h1><script>navigator.serviceWorker.register("sw.js")</script>');}
  if(!url.pathname.startsWith('/wine/')){res.statusCode=404;return res.end();}
  const relative=decodeURIComponent(url.pathname.slice(6))||'index.html';
+ if(relative==='delivery-key.json'){res.statusCode=403;return res.end();}
  const target=path.resolve(root,relative);if(!target.startsWith(root+path.sep)){res.statusCode=403;return res.end();}
  if(relative==='auto-backup.js'&&failCore){res.statusCode=503;return res.end('synthetic core asset outage');}
  if(relative==='sw.js'&&failUpdate){res.statusCode=503;return res.end('synthetic update outage');}
