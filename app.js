@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.6';
+  var APP_VERSION = '2.7.7';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -36,6 +36,7 @@
     bottles: [],
     draftPhoto: '',
     photoRemoved: false,
+    photoRevision: 0,
     savingEntry: false,
     editingBottleVersion: '',
     batch: [],
@@ -760,6 +761,7 @@
   }
 
   function setPhotoPreview(dataUrl) {
+    state.photoRevision += 1;
     var preview = byId('photoPreview');
     var remove = byId('removePhotoBtn');
     // Keep photo data out of forms and out of localStorage bottle records.
@@ -811,8 +813,9 @@
       form.elements.yearDrank.value = bottle.yearDrank === null ? '' : bottle.yearDrank;
       setPhotoPreview(bottle.photo || '');
       if (!bottle.photo && bottle.photoId) {
+        var previewRevision = state.photoRevision;
         loadPhoto(bottle.photoId).then(function (dataUrl) {
-          if (form.elements.id.value === bottle.id && dataUrl) setPhotoPreview(dataUrl);
+          if (form.elements.id.value === bottle.id && state.photoRevision === previewRevision && dataUrl) setPhotoPreview(dataUrl);
         }).catch(function () { toast('Could not load saved picture'); });
       }
     } else {
@@ -1035,10 +1038,23 @@
     setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
   }
 
+  function readExportCollection() {
+    try {
+      var collection = CellarInboxCore.readCollection(localStorage);
+      return Object.assign({}, collection, { bottles: collection.bottles.map(normalizeBottle) });
+    }
+    catch (error) {
+      toast('Could not read the current collection. No backup exported. Keep your existing backups. Export Pictures may recover last loaded images.', 6000);
+      return null;
+    }
+  }
+
   function exportJson() {
     // Pictures ship in their own package (Export Pictures) so this core
     // backup stays small enough to email or AirDrop without trouble.
-    var bottles = state.bottles.map(function (bottle) {
+    var collection = readExportCollection();
+    if (!collection) return;
+    var bottles = collection.bottles.map(function (bottle) {
       var copy = Object.assign({}, bottle);
       if (copy.photo) { copy.photoId = copy.photoId || copy.id; copy.photo = ''; }
       return copy;
@@ -1046,33 +1062,46 @@
     var corrections;
     try { corrections = window.CellarVoiceMemory ? CellarVoiceMemory.exportData() : undefined; }
     catch (error) { toast(error.message); return; }
-    var payload = { app: 'cellar', version: 6, deliveryReceipts: CellarInboxCore.readCollection(localStorage).receipts, voiceCorrections: corrections, exportedAt: new Date().toISOString(), photos: 'separate', bottles: bottles, notes: loadNotes() };
+    var payload = { app: 'cellar', version: 6, deliveryReceipts: collection.receipts, voiceCorrections: corrections, exportedAt: new Date().toISOString(), photos: 'separate', bottles: bottles, notes: loadNotes() };
     download(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'cellar-backup-' + dateStamp() + '.json');
-    var hasPhotos = state.bottles.some(function (bottle) { return bottle.photoId || bottle.photo; });
+    var hasPhotos = bottles.some(function (bottle) { return bottle.photoId || bottle.photo; });
     toast(hasPhotos ? 'Backup exported. Use Export Pictures for photos.' : 'Backup exported', 3200);
   }
 
   function exportPhotos() {
     toast('Packing pictures…');
-    var jobs = state.bottles.map(function (bottle) {
+    var bottles, fromLoadedCollection = false;
+    try { bottles = CellarInboxCore.readCollection(localStorage).bottles.map(normalizeBottle); }
+    catch (error) { bottles = state.bottles; fromLoadedCollection = true; }
+    var jobs = bottles.map(function (bottle) {
       // Legacy bottles may still carry the picture inline; everything newer
       // lives in IndexedDB under the bottle's photoId.
       if (bottle.photo) return Promise.resolve({ id: bottle.photoId || bottle.id, dataUrl: bottle.photo });
       if (!bottle.photoId) return Promise.resolve(null);
       return loadPhoto(bottle.photoId).then(function (dataUrl) {
-        return dataUrl ? { id: bottle.photoId, dataUrl: dataUrl } : null;
-      }).catch(function () { return null; });
+        return { id: bottle.photoId, dataUrl: dataUrl };
+      }).catch(function () { return { id: bottle.photoId, dataUrl: '' }; });
     });
     Promise.all(jobs).then(function (items) {
       var photos = {};
-      var count = 0;
+      var count = 0, seen = new Set(), missingIds = new Set();
       items.forEach(function (item) {
-        if (item && item.dataUrl && !photos[item.id]) { photos[item.id] = item.dataUrl; count += 1; }
+        if (!item) return;
+        if (item.dataUrl) {
+          if (!seen.has(item.id)) { photos[item.id] = item.dataUrl; count += 1; seen.add(item.id); }
+          missingIds.delete(item.id);
+        } else if (!seen.has(item.id)) missingIds.add(item.id);
       });
-      if (!count) { toast('No pictures to export yet'); return; }
+      var missing = missingIds.size;
+      if (!count) {
+        toast(fromLoadedCollection ? 'No pictures recovered. Stored collection unreadable; keep your backups.' : missing ? 'Pictures could not be read. Keep your backups and retry Export Pictures.' : 'No pictures to export yet', 6000);
+        return;
+      }
       var payload = { app: 'cellar', kind: 'photos', version: 1, exportedAt: new Date().toISOString(), photos: photos };
       download(new Blob([JSON.stringify(payload)], { type: 'application/json' }), 'cellar-photos-' + dateStamp() + '.json');
-      toast(count + (count === 1 ? ' picture' : ' pictures') + ' exported');
+      toast(count + (count === 1 ? ' picture' : ' pictures') + ' exported' +
+        (fromLoadedCollection ? ' from last loaded collection. Stored collection unreadable; keep your other backups.' : '') +
+        (missing ? '. ' + missing + ' could not be read. Keep your backups and retry Export Pictures.' : ''), fromLoadedCollection || missing ? 6000 : undefined);
     });
   }
 
@@ -1199,12 +1228,16 @@
   }
 
   function exportExcel() {
+    var libraryReady = false;
     toast('Preparing spreadsheet…');
     loadExcelLibrary().then(function (XLSX) {
       if (!XLSX) throw new Error('Excel library unavailable');
+      libraryReady = true;
+      var collection = readExportCollection();
+      if (!collection) return;
       var workbook = XLSX.utils.book_new();
       ['wine', 'sake', 'liquor'].forEach(function (category) {
-        var rows = state.bottles.filter(function (bottle) { return bottle.category === category; }).map(function (bottle) {
+        var rows = collection.bottles.filter(function (bottle) { return bottle.category === category; }).map(function (bottle) {
           return {
             Name: bottle.name,
             Type: bottle.type,
@@ -1212,7 +1245,7 @@
             Status: bottle.wantToTry ? 'Want to try' : bottle.cellar ? 'In cellar' : 'Tasted',
             Rating: bottle.cellar || bottle.wantToTry ? '' : (bottle.rating === null ? '' : bottle.rating),
             'Tasting Note': bottle.notes,
-            Picture: (bottle.photo || bottle.photoId) ? 'Included in JSON backup' : '',
+            Picture: (bottle.photo || bottle.photoId) ? 'Export Pictures separately' : '',
             Price: bottle.price === null ? '' : bottle.price,
             'Price Year': bottle.priceYear === null ? '' : bottle.priceYear,
             'Year Bought': bottle.yearBought === null ? '' : bottle.yearBought,
@@ -1229,7 +1262,7 @@
       toast('Spreadsheet exported');
     }).catch(function (error) {
       console.error(error);
-      toast('Excel export needs an internet connection once', 3600);
+      toast(libraryReady ? 'Spreadsheet could not be exported. Your data is unchanged. Use JSON backup or try again.' : 'Excel export needs an internet connection once', 6000);
     });
   }
 
