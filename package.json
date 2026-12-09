@@ -1,6 +1,6 @@
 {
   "name": "cellar-pwa",
-  "version": "2.7.8",
+  "version": "2.7.9",
   "description": "Local-first wine, sake, and liquor journal PWA. Static site — deploy to GitHub Pages.",
   "private": true,
   "scripts": {
