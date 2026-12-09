@@ -1,10 +1,10 @@
 /* Cellar service worker — coherent, offline app shell. */
-const CACHE = 'cellar-v24';
+const CACHE = 'cellar-v25';
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css?v=2.7.1',
-  './app.js?v=2.7.3',
+  './app.js?v=2.7.4',
   './auto-backup.js',
   './inbox-core.js?v=2.7.1',
   './inbox.js?v=2.7.1',
@@ -53,6 +53,12 @@ function isCoreRequest(request) {
     .some(name => path.endsWith(name));
 }
 
+function cachedCore(request) {
+  return caches.open(CACHE).then(cache => cache.match(request)
+    .then(cached => cached || (request.mode === 'navigate' ? cache.match('./index.html') : undefined)))
+    .catch(() => undefined);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -71,9 +77,12 @@ self.addEventListener('fetch', event => {
             const copy = response.clone();
             caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
           }
+          if (request.mode === 'navigate' && (!response || !response.ok)) {
+            return cachedCore(request).then(cached => cached || response || Response.error());
+          }
           return response;
         })
-        .catch(() => caches.match(request).then(cached => cached || (request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
+        .catch(() => cachedCore(request).then(cached => cached || Response.error()))
     );
     return;
   }

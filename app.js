@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.3';
+  var APP_VERSION = '2.7.4';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -41,6 +41,9 @@
     batchDelivery: null
   };
   var notesTimer = null;
+  var notesRevision = 0;
+  var modalStack = [];
+  var modalOpeners = new WeakMap();
 
   function byId(id) { return document.getElementById(id); }
   function now() { return Date.now ? Date.now() : new Date().getTime(); }
@@ -160,12 +163,34 @@
     toast.timer = setTimeout(function () { element.classList.remove('show'); }, duration || 2200);
   }
 
+  function topModal() {
+    modalStack = modalStack.filter(function (modal) { return !modal.classList.contains('hidden'); });
+    return modalStack[modalStack.length - 1];
+  }
+
+  function modalFocusables(modal) {
+    return Array.from(modal.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')).filter(function (element) {
+      return !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0;
+    });
+  }
+
+  function focusModal(modal) {
+    var target = modal.querySelector('#entryForm [name="name"],#notesArea') || modalFocusables(modal)[0] || modal.querySelector('[role="dialog"]') || modal;
+    if (target.tabIndex < 0) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  }
+
   function openModal(id) {
     var modal = byId(id);
     if (!modal) return;
+    if (modal.classList.contains('hidden')) modalOpeners.set(modal, document.activeElement);
+    modalStack = modalStack.filter(function (item) { return item !== modal; });
+    modalStack.push(modal);
+    modal.style.zIndex = String(50 + modalStack.length);
     modal.classList.remove('hidden');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    focusModal(modal);
   }
 
   function closeModal(modal) {
@@ -173,9 +198,17 @@
     if (modal.id === 'entryModal') window.dispatchEvent(new CustomEvent('cellar-entry-close'));
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
-    // The photo viewer stacks on top of the entry sheet — only restore
-    // page scrolling once no modal is left open.
-    if (!document.querySelector('.modal:not(.hidden)')) document.body.style.overflow = '';
+    modalStack = modalStack.filter(function (item) { return item !== modal; });
+    if (!topModal()) document.body.style.overflow = '';
+    var opener = modalOpeners.get(modal);
+    if (opener && !opener.isConnected && opener.dataset && opener.dataset.id) {
+      var id = opener.dataset.id;
+      opener = Array.from(document.querySelectorAll('.card')).find(function (card) { return card.dataset.id === id; });
+    }
+    if (topModal() && (!opener || !topModal().contains(opener))) focusModal(topModal());
+    else if (opener && opener.isConnected && opener.tabIndex >= 0 && !opener.closest('.modal.hidden')) opener.focus({ preventScroll: true });
+    else if (topModal()) focusModal(topModal());
+    else byId('addBtn').focus({ preventScroll: true });
   }
 
   function styleLabel(bottle) {
@@ -860,9 +893,9 @@
       if (oldPhotoId && oldPhotoId !== bottle.photoId && !next.some(function (item) { return item.photoId === oldPhotoId; })) deletePhoto(oldPhotoId);
       state.draftPhoto = '';
       state.photoRemoved = false;
-      closeModal(byId('entryModal'));
       renderList();
       updateCount();
+      closeModal(byId('entryModal'));
       toast(existing ? 'Updated' : 'Saved');
     }).catch(function (error) {
       console.error(error);
@@ -883,9 +916,9 @@
     if (!persistBottles(next)) return;
     if (bottle && bottle.photoId && !next.some(function (item) { return item.photoId === bottle.photoId; })) deletePhoto(bottle.photoId);
     state.bottles = next;
-    closeModal(byId('entryModal'));
     renderList();
     updateCount();
+    closeModal(byId('entryModal'));
     toast('Deleted');
   }
 
@@ -1056,10 +1089,17 @@
         var incoming = Array.isArray(parsed) ? parsed : parsed.bottles;
         if (!Array.isArray(incoming)) throw new Error('Invalid backup');
         var restoredReceipts = (parsed.deliveryReceipts || []).map(CellarInboxCore.validateReceipt);
+        var collectionBefore = localStorage.getItem(CellarInboxCore.COLLECTION_KEY);
+        // Merge the validated storage snapshot, not a possibly stale tab's view.
+        // Read errors must abort; loadBottles intentionally hides errors on startup.
+        var currentBottles = CellarInboxCore.readCollection({ getItem: function () { return collectionBefore; } }).bottles.map(normalizeBottle);
+        var notesBefore = loadNotes(), notesRevisionBefore = notesRevision;
+        var correctionKey = window.CellarVoiceMemory && CellarVoiceMemory.key;
+        var correctionsBefore = correctionKey ? localStorage.getItem(correctionKey) : null;
         var voicePlan = parsed.voiceCorrections && window.CellarVoiceMemory ? CellarVoiceMemory.mergePlan(parsed.voiceCorrections) : null;
         if (!confirm('Import ' + incoming.length + ' bottles? Existing entries with the same ID will be replaced.')) return;
         var byIdMap = {};
-        state.bottles.forEach(function (bottle) { byIdMap[bottle.id] = bottle; });
+        currentBottles.forEach(function (bottle) { byIdMap[bottle.id] = bottle; });
         var photoCopies = [], oldPhotoIds = [];
         incoming.map(normalizeBottle).forEach(function (bottle) {
           if (bottle.photo) {
@@ -1074,6 +1114,10 @@
         stagePhotos(photoCopies).then(function () {
           photosStaged = true;
           var next = Object.keys(byIdMap).map(function (id) { return byIdMap[id]; });
+          if (localStorage.getItem(CellarInboxCore.COLLECTION_KEY) !== collectionBefore) {
+            toast('Collection changed during import. Nothing imported. Retry this file.', 6000);
+            return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
+          }
           if (!persistBottles(next, restoredReceipts)) return Promise.all(photoCopies.map(function (item) { return deletePhoto(item.id); }));
           committed = true;
           state.bottles = next;
@@ -1081,12 +1125,14 @@
             if (!next.some(function (bottle) { return bottle.photoId === id; })) deletePhoto(id);
           });
           var warnings = [];
-          if (parsed && typeof parsed.notes === 'string') {
+          if (parsed && typeof parsed.notes === 'string' && (notesRevision !== notesRevisionBefore || loadNotes() !== notesBefore)) warnings.push('Newer notes kept. Backup notes not restored.');
+          else if (parsed && typeof parsed.notes === 'string') {
             var notesResult = saveNotes(parsed.notes);
             if (!notesResult.saved) warnings.push('Notes not restored. Free storage and import again.');
             else if (!notesResult.timeSaved) warnings.push('Notes restored, but saved time was not updated.');
           }
-          if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { warnings.push('Corrections not restored: ' + error.message); } }
+          if (voicePlan && localStorage.getItem(correctionKey) !== correctionsBefore) warnings.push('Newer corrections kept. Backup corrections not restored.');
+          else if (voicePlan) { try { CellarVoiceMemory.write(voicePlan); } catch (error) { warnings.push('Corrections not restored: ' + error.message); } }
           renderList();
           updateCount();
           toast('Imported ' + incoming.length + ' bottles' + (warnings.length ? '. ' + warnings.join(' ') : ''), warnings.length ? 6000 : undefined);
@@ -1322,6 +1368,7 @@
     if (target.id === 'searchInput') { state.search = target.value; renderList(); }
     else if (target.name === 'rating') updateStars(target.value);
     else if (target.id === 'notesArea') {
+      notesRevision += 1;
       clearTimeout(notesTimer);
       notesTimer = setTimeout(function () { saveNotes(target.value); }, 400);
     }
@@ -1390,8 +1437,21 @@
     document.addEventListener('input', handleInput);
     var entryForm = byId('entryForm');
     if (entryForm) entryForm.addEventListener('submit', saveEntry);
+    document.addEventListener('focusin', function (event) {
+      if (document.querySelector('dialog[open]')) return;
+      var modal = topModal();
+      if (modal && !modal.contains(event.target)) focusModal(modal);
+    });
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') document.querySelectorAll('.modal:not(.hidden)').forEach(closeModal);
+      if (document.querySelector('dialog[open]')) return;
+      var modal = topModal();
+      if (event.key === 'Escape' && modal) { event.preventDefault(); closeModal(modal); return; }
+      if (event.key === 'Tab' && modal) {
+        var items = modalFocusables(modal), first = items[0], last = items[items.length - 1];
+        if (!first) { event.preventDefault(); focusModal(modal); return; }
+        if (event.shiftKey && (event.target === first || !modal.contains(event.target))) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && (event.target === last || !modal.contains(event.target))) { event.preventDefault(); first.focus(); }
+      }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.classList && event.target.classList.contains('card')) {
         event.preventDefault(); openEntry(event.target.dataset.id);
       }
