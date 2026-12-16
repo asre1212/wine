@@ -9,21 +9,27 @@ async function setup(){
  w.HTMLAnchorElement.prototype.click=function(){w.lastDownload=this.download;};
  w.isSecureContext=true;
  w.fetch=async()=>{throw Error('Unexpected network');};
- for(const file of ['inbox-core.js','auto-backup.js','app.js','voice-parser.js','voice-memory.js','voice.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+ for(const file of ['inbox-core.js','auto-backup.js','app.js','voice-parser.js','voice-memory.js'])w.eval(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
  await tick();return {dom,w,$:id=>w.document.getElementById(id),form:w.document.getElementById('entryForm')};
 }
 function input(w,el,value){el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));}
-test('typed draft, explicit teaching, save and reopen retain wine fields',async()=>{
+test('simplified editor preserves saved dates and corrections on edits and status changes',async()=>{
  const {dom,w,$,form}=await setup();try{
- $('addBtn').click();$('voice-open').click();input(w,$('voice-text'),'William fever shablis 2022 rating four point seven five price sixty dollars notes crisp and mineral');$('voice-parse').click();
- assert.equal(form.elements.name.value,'William Fèvre Chablis 2022');assert.equal(form.elements.type.value,'White');assert.equal(form.elements.subtype.value,'Chablis');assert.equal(form.elements.price.value,'60');
- assert.equal(w.localStorage.getItem('cellar.bottles.v1'),null);
- input(w,form.elements.name,'My Fèvre Chablis 2022');$('voice-teach-current').click();input(w,$('voice-memory-phrase'),'my shablis');input(w,$('voice-memory-name'),'William Fèvre Chablis');
- $('voice-memory-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
- assert.equal(w.CellarVoiceMemory.list().length,1);assert.equal(w.localStorage.getItem('cellar.bottles.v1'),null);
- input(w,$('voice-text'),'my shablis 2020 rated four and a half');$('voice-parse').click();assert.equal(form.elements.name.value,'William Fèvre Chablis 2020');assert.equal(form.elements.rating.value,'4.5');
- form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();const saved=JSON.parse(w.localStorage.getItem('cellar.bottles.v1'));assert.equal(saved.length,1);assert.equal(saved[0].subtype,'Chablis');assert.equal(saved[0].rating,4.5);assert.equal(saved[0].price,60);
- assert.equal($('voice-text').value,'');assert.equal($('voice-panel').hidden,true);
+ w.CellarVoiceMemory.remember({phrase:'my bottle',name:'Promontory',type:'Red'});
+ const corrections=w.localStorage.getItem(w.CellarVoiceMemory.key);
+ $('addBtn').click();assert.equal($('voice-open'),null);assert.equal($('voice-panel'),null);
+ assert.equal(form.elements.yearBought,undefined);assert.equal(form.elements.yearDrank,undefined);
+ input(w,form.elements.name,'Manual bottle');input(w,form.elements.notes,'Personal note');input(w,form.elements.rating,'4.75');
+ form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+ let records=JSON.parse(w.localStorage.getItem('cellar.bottles.v1'));assert.equal(records[0].yearBought,null);assert.equal(records[0].yearDrank,null);
+ records[0].yearBought=2021;records[0].yearDrank=2024;w.localStorage.setItem('cellar.bottles.v1',JSON.stringify(records));w.dispatchEvent(new w.StorageEvent('storage',{key:'cellar.bottles.v1'}));await tick();
+ for(const status of ['cellar','wantToTry','tasted']){
+  $('list').querySelector('.card').click();input(w,form.elements.name,'Edited '+status);
+  form.elements.cellar.checked=status==='cellar';form.elements.wantToTry.checked=status==='wantToTry';
+  form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+  const saved=JSON.parse(w.localStorage.getItem('cellar.bottles.v1'))[0];assert.equal(saved.yearBought,2021);assert.equal(saved.yearDrank,2024);assert.equal(saved.notes,'Personal note');
+  assert.equal(w.localStorage.getItem(w.CellarVoiceMemory.key),corrections);
+ }
  }finally{dom.window.close();}
 });
 test('backup includes corrections and approved sources; old imports preserve corrections',async()=>{

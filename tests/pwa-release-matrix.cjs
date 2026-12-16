@@ -14,7 +14,7 @@ const shellFiles=[
  'icons/icon-192.png','icons/icon-512.png','icons/icon-512-maskable.png'
 ];
 const allowed=new Set(shellFiles);
-const priorFiles=new Map(shellFiles.map(name=>[name,execFileSync('git',['show',priorCommit+':'+name],{cwd:currentRoot,maxBuffer:32*1024*1024})]));
+const priorFiles=new Map(shellFiles.flatMap(name=>{try{return [[name,execFileSync('git',['show',priorCommit+':'+name],{cwd:currentRoot,maxBuffer:32*1024*1024,stdio:['ignore','pipe','ignore']})]];}catch{return [];}}));
 const currentCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:currentRoot,encoding:'utf8'}).trim();
 const priorCache=priorFiles.get('sw.js').toString().match(/const CACHE = '([^']+)'/)[1],currentCache=fs.readFileSync(path.join(currentRoot,'sw.js'),'utf8').match(/const CACHE = '([^']+)'/)[1];
 const priorVersion=JSON.parse(priorFiles.get('package.json')).version,currentVersion=require('../package.json').version;
