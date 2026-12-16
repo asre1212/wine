@@ -2,10 +2,10 @@
 
 A local-first iPhone-friendly Progressive Web App for tracking your wine, sake, and liquor collection. All data lives on the device. No accounts, no servers.
 
-Version 2.6 adds local Whisper voice entry, 143 common wine phrases, teachable name
-corrections, and optional online tasting-note suggestions with two-line review and
-explicit approval. Online lookup sends only the bottle name/source URL when requested.
-See [VOICE.md](VOICE.md) for examples, privacy, catalog coverage and testing.
+Bottle descriptions can be typed or pasted to fill fields, with common wine phrases
+and locally saved name corrections. Microphone dictation and online tasting-note
+lookup have been removed. Typed and saved notes remain available.
+See [VOICE.md](VOICE.md) for the text helper and backup compatibility.
 
 ## Features
 

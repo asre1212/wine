@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-require('../voice-parser.js');require('../voice-memory.js');require('../tasting.js');
-const P=global.CellarVoiceParser,M=global.CellarVoiceMemory,T=global.CellarTasting;
+require('../voice-parser.js');require('../voice-memory.js');
+const P=global.CellarVoiceParser,M=global.CellarVoiceMemory;
 const data=new Map();global.localStorage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
-test('wine dictation fills current form fields and preserves vintage',()=>{
+test('typed bottle description fills current form fields and preserves vintage',()=>{
  const p=P.parse('William fever shablis 2022, rating four point seven five, price sixty dollars. Notes crisp and mineral.');
  assert.equal(p.fields.name,'William Fèvre Chablis 2022');assert.equal(p.fields.type,'White');assert.equal(p.fields.subtype,'Chablis');
  assert.equal(p.fields.rating,4.75);assert.equal(p.fields.price,60);assert.equal(p.fields.notes,'crisp and mineral.');
@@ -38,25 +38,4 @@ test('teaching persists, overrides built-ins, merges safely and can be forgotten
  assert.throws(()=>M.validate({version:1,entries:[{phrase:'bad\nphrase',name:'x'}]}));
  const set=localStorage.setItem;localStorage.setItem=()=>{throw Error('quota')};assert.throws(()=>M.remember({phrase:'another',name:'Bottle'}),/storage/);localStorage.setItem=set;
  M.forget('my red');assert.equal(M.list().length,1);M.clear();
-});
-test('tasting match respects exact years and does not conflate producers',()=>{
- assert.equal(T.match('William Fevre Chablis 2020','William Fèvre 2020 Les Clos Chablis').all,true);
- assert.equal(T.match('Promontory 2020','Promontory 2018 Napa Valley').vintageMismatch,true);
- assert.equal(T.match('Promontory 2020','Promontory Napa Valley').vintageMismatch,true);
- assert.equal(T.match('William Fevre','William Hill 2018 Chardonnay').all,false);
- assert.equal(T.rowCandidate({row_idx:1,row:{title:'Promontory 2018',description:'Plum and cedar'}},'train','Promontory 2020'),null);
-});
-test('two-line summary uses source descriptors, avoids negations and fabrications',()=>{
- const summary=T.summarize('Black cherry, cassis and cedar aromas. Full-bodied, firm tannins and a long finish.');
- assert.equal(summary.split('\n').length,2);assert.ok(summary.includes('black cherry'));assert.ok(summary.includes('firm tannins'));assert.ok(!summary.includes('citrus'));
- assert.ok(!T.summarize('Not sweet or oaky. Crisp lemon flavors.').includes('sweet'));
- assert.throws(()=>T.summarize('A family winery established in 1985.'));
- for(const bad of ['http://example.com','https://127.0.0.1','https://example.local','https://user:pass@example.com','javascript:alert(1)'])assert.throws(()=>T.sourceURL(bad));
-});
-test('voice fetch guard blocks uploads and personal inference requests',()=>{
- const fs=require('node:fs'),vm=require('node:vm');const calls=[];const self={fetch:(...args)=>{calls.push(args);return Promise.resolve({ok:true});},postMessage:()=>{}};
- vm.runInNewContext(fs.readFileSync(require.resolve('../voice-worker.js'),'utf8'),{self,URL});
- assert.throws(()=>self.fetch('https://huggingface.co/model',{method:'POST',body:'audio'}),/blocked/);
- assert.throws(()=>self.fetch('https://example.com/transcribe'),/blocked/);
- self.fetch('https://huggingface.co/model');assert.equal(calls.length,1);assert.equal(calls[0][1].credentials,'omit');
 });

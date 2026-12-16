@@ -8,7 +8,7 @@ illustration for the same duration. Unsupported browsers simply open the journal
 The splash does not replay on browser-tab visits, refresh, history navigation, or
 returning to a running app. Browsers do not expose a reliable home-screen icon-tap
 event when a live app resumes; a fresh standalone document is used as the launch
-signal. This also avoids interrupting entry, dictation, and app switching.
+signal. This also avoids interrupting entry and app switching.
 
 ## Automatic theme dates
 

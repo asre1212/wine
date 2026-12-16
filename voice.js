@@ -1,78 +1,19 @@
-/* Whisper runs locally in a worker. Network is restricted to GET model/runtime
-   downloads; audio is only passed in memory, never to fetch or persistent storage. */
+/* Typed bottle descriptions and locally saved name corrections. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-let worker, pending, seq=0, recorder, stream, chunks=[], timer, canceled=false, generation=0;
 const status=s=>$('voice-status').textContent=s;
 let editingPhrase=null, lastParsed=null;
 
-function call(op,audio){
- if(!worker){
-  worker=new Worker(new URL('voice-worker.js?v=2.7.1', document.baseURI),{type:'module'});
-  worker.onmessage=({data})=>{if(data.progress){status(data.progress);return;}if(pending&&data.id===pending.id){clearTimeout(pending.timeout);const p=pending;pending=null;data.error?p.reject(new Error(data.error)):p.resolve(data);}};
-  worker.onerror=()=>abortWorker('Speech engine unavailable. Retry online, or type the entry.');
- }
- return new Promise((resolve,reject)=>{const id=++seq;pending={id,resolve,reject,timeout:setTimeout(()=>abortWorker('Speech engine timed out. Retry or type the entry.'),240000)};worker.postMessage({id,op,audio},audio?[audio.buffer]:[]);});
-}
-function abortWorker(message){if(worker)worker.terminate();worker=null;if(pending){clearTimeout(pending.timeout);pending.reject(new Error(message));pending=null;}}
-function micState(state){
- const button=$('voice-record'),recording=state==='recording';
- const label=recording?'Stop voice recording':state==='busy'?'Processing voice entry':'Start voice recording';
- button.disabled=state==='busy';button.setAttribute('aria-pressed',String(recording));button.setAttribute('aria-label',label);button.title=label;
-}
-function controls(on){$('voice-load').disabled=on;$('voice-parse').disabled=on;$('voice-text').disabled=on;$('entryForm').querySelector('[type=submit]').disabled=on;micState(on?'busy':'idle');}
-async function loadModel(){if(location.protocol==='file:'){status('Open the Safari or Home Screen web app to download and run local Whisper.');return;}const gen=generation;controls(true);status('Downloading speech files; first setup needs internet.');try{await call('load');if(gen===generation)status('Speech model ready on this device.');}catch(e){if(gen===generation)status(e.message);}finally{if(gen===generation)controls(false);}}
-function release(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;}
-function toggleRecording(){
- $('voice-panel').hidden=false;$('voice-record').setAttribute('aria-expanded','true');
- if(recorder?.state==='recording')stop();else start();
-}
-async function start(){
- if(!window.isSecureContext){status('Open the HTTPS app in Safari to use the microphone, or type below.');return;}
- if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status('Microphone unavailable here. Type your entry below.');return;}
- controls(true);canceled=false;const gen=++generation;
- try{
-  const acquired=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
-  if(gen!==generation){acquired.getTracks().forEach(t=>t.stop());return;}
-  stream=acquired;
-  chunks=[];const activeRecorder=new MediaRecorder(stream);recorder=activeRecorder;
-  recorder.ondataavailable=e=>{if(gen===generation&&e.data.size)chunks.push(e.data);};
-  recorder.onstop=()=>{if(gen!==generation)return;release();if(canceled){chunks=[];controls(false);return;}transcribe(activeRecorder.mimeType,gen);};
-  recorder.onerror=()=>{if(gen!==generation)return;canceled=true;release();controls(false);status('Recording failed. Please retry.');};
-  recorder.start();micState('recording');status('Recording locally… tap the microphone again to stop. Maximum 30 seconds.');timer=setTimeout(stop,30000);
- }catch(e){if(gen!==generation)return;release();controls(false);status(e.name==='NotAllowedError'?'Microphone permission denied. Allow it in Settings, or type the entry.':e.message);}
-}
-function stop(){if(recorder?.state==='recording'){micState('busy');recorder.stop();}}
-async function transcribe(mimeType,gen){
- let ctx;
- try{
-  status('Transcribing on your device…');
-  const blob=new Blob(chunks,{type:mimeType});chunks=[];
-  ctx=new (window.AudioContext||window.webkitAudioContext)();
-  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
-  if(gen!==generation)return;
-  const offline=new OfflineAudioContext(1,Math.ceil(decoded.duration*16000),16000);
-  const source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start();
-  const pcm=(await offline.startRendering()).getChannelData(0);
-  if(gen!==generation)return;
-  let energy=0;for(const x of pcm)energy+=x*x;
-  if(Math.sqrt(energy/pcm.length)<0.002)throw new Error('No clear speech detected. Try again closer to the microphone.');
-  const r=await call('transcribe',pcm);
-  if(gen!==generation)return;
-  $('voice-text').value=r.text.trim();
-  parse();
- }catch(e){if(gen===generation)status(e.message);}finally{if(ctx)await ctx.close();if(gen===generation)controls(false);}
-}
 function parse(){
  const raw=$('voice-text').value;
- if(!raw.trim()){status('Speak or type one bottle first.');return;}
+ if(!raw.trim()){status('Type or paste one bottle first.');return;}
  lastParsed=CellarVoiceParser.parse(raw,CellarVoiceMemory.list());
  CellarVoiceApp.apply(lastParsed.fields);
  $('voice-teach-current').hidden=!lastParsed.spokenName;
  status([...lastParsed.corrections,...lastParsed.warnings,'Review the bottle fields below, then tap Save.'].join(' · '));
 }
-function showPanel(){ $('voice-panel').hidden=false;$('voice-record').setAttribute('aria-expanded','true'); }
+function showPanel(){ $('voice-panel').hidden=false; }
 function styles(current=''){
  const type=$('voice-memory-type').value,select=$('voice-memory-style');select.replaceChildren(new Option('No style mapping',''));
  for(const name of CellarVoiceApp.styles[type]||[])select.add(new Option(name,name));
@@ -112,13 +53,12 @@ function renderDictionary(){
  if(!box.childNodes.length)box.textContent='No match. Teach your own phrase above.';
 }
 function cancel(clear=false){
- generation++;canceled=true;stop();release();chunks=[];abortWorker('Canceled.');controls(false);
  if(clear){$('voice-text').value='';lastParsed=null;$('voice-teach-current').hidden=true;}
- status('Stopped. Audio discarded.');
+ status('');
 }
-function hide(){cancel();$('voice-panel').hidden=true;$('voice-record').setAttribute('aria-expanded','false');}
+function hide(){cancel();$('voice-panel').hidden=true;}
 function init(){
- $('voice-load').onclick=loadModel;$('voice-record').onclick=toggleRecording;$('voice-open').onclick=showPanel;
+ $('voice-open').onclick=showPanel;
  $('voice-cancel').onclick=hide;$('voice-parse').onclick=parse;
  $('voice-text').oninput=()=>{$('voice-teach-current').hidden=true;lastParsed=null;};
  $('voice-memory-type').add(new Option('Spelling only',''));
@@ -143,7 +83,6 @@ function init(){
  window.addEventListener('storage',e=>{if(e.key===CellarVoiceMemory.key||e.key===null)renderMemory();});
  window.addEventListener('cellar-entry-close',()=>{cancel(true);hide();});
  window.addEventListener('cellar-entry-reset',()=>{cancel(true);hide();resetMemory();});
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&(stream||pending||recorder?.state==='recording'))cancel();});
  window.addEventListener('pagehide',()=>cancel(true));resetMemory();renderMemory();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();

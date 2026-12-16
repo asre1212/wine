@@ -2,8 +2,8 @@ const assert=require('node:assert/strict');
 module.exports=async function keyboard(page){
  await page.locator('#addBtn').focus();await page.keyboard.press('Enter');
  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#entryForm [name=name]')),true,'entry starts at name');
- await page.locator('#voice-record').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#entryForm [type=submit]')),true,'entry reverse Tab wraps');
- await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'voice-record');await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'addBtn');
+ await page.locator('#entryModal .sheet-header button').first().focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#entryForm [type=submit]')),true,'entry reverse Tab wraps');
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#entryModal .sheet-header button')),true);await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'addBtn');
  await page.locator('#notesBtn').focus();await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.id),'notesArea');
  await page.locator('#notesModal .sheet-header [data-close]').focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'notesArea');await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#notesModal .sheet-header [data-close]')),true);await page.keyboard.press('Escape');assert.equal(await page.evaluate(()=>document.activeElement.id),'notesBtn');
  await page.locator('#settingsBtn').focus();await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.querySelector('#settingsModal').contains(document.activeElement)),true);
