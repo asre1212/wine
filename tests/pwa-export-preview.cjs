@@ -40,7 +40,7 @@ const server=http.createServer((request,response)=>{
       return JSON.parse(Buffer.concat(chunks).toString());
     }
     const collection = () => first.evaluate(() => CellarInboxCore.readCollection(localStorage));
-    await first.locator('#settingsBtn').click();
+    if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('#settingsBtn').click();
     await importFile(first, {bottles: [{id: 'old', name: 'Synthetic original', category: 'wine', type: 'Red', photo: images[0]}]});
     if (process.argv.includes('--photo')) {
       await first.evaluate(() => {
@@ -58,7 +58,7 @@ const server=http.createServer((request,response)=>{
       await first.locator('#settingsModal .sheet-header [data-close]').click();
       for (const remove of [false, true]) {
         await first.evaluate(() => {window.holdPhotoOpen = true; window.photoReadEnds = 0;});
-        await first.locator('.card[data-id="old"] .card-main').click();
+        if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('.card[data-id="old"] .card-main').click();if(await first.locator('#detailEditBtn').isVisible())await first.locator('#detailEditBtn').click();
         await first.waitForFunction(() => window.pendingPhotoOpens.length > 0);
         await first.locator('#photoLibraryInput').setInputFiles({name: 'picked.png', mimeType: 'image/png', buffer: Buffer.from(images[remove ? 0 : 1].split(',')[1], 'base64')});
         await first.waitForFunction(() => document.querySelector('#toast').textContent === 'Picture added');
@@ -74,7 +74,7 @@ const server=http.createServer((request,response)=>{
         await first.waitForFunction(() => document.querySelector('#entryModal').getAttribute('aria-hidden') === 'true');
         if (remove) assert.equal((await collection()).bottles[0].photoId, '');
         else {
-          await first.locator('#settingsBtn').click();
+          if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('#settingsBtn').click();
           const savedPictures = await exported('#exportPhotosBtn');
           assert.equal(savedPictures.photos[(await collection()).bottles[0].photoId], picked, 'the picked preview is the durable saved image');
           await first.locator('#settingsModal .sheet-header [data-close]').click();
@@ -83,13 +83,13 @@ const server=http.createServer((request,response)=>{
       console.log(JSON.stringify({passed: true, delayedSavedPreviewKeepsPickedDraft: true, delayedSavedPreviewKeepsRemoval: true}));
     } else {
       const receipt = {id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', path: 'inbox/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.json', sha: 'a'.repeat(40), acceptedAt: 1};
-      await second.locator('#settingsBtn').click();
+      if(await second.locator('#detailModal').isVisible()&&!(await second.locator('#entryModal').isVisible()))await second.locator('#detailModal [data-close]').last().click();await second.locator('#settingsBtn').click();
       await importFile(second, {bottles: [{id: 'new', name: 'Synthetic newer bottle', category: 'wine', type: 'White', photo: images[1]}], notes: 'Synthetic current note', deliveryReceipts: [receipt], voiceCorrections: {version: 1, entries: [{phrase: 'synthetic new mapping', name: 'Synthetic mapped wine', type: 'White'}]}});
       const before = await first.evaluate(() => JSON.stringify({...localStorage}));
       if (process.argv.includes('--missing')) {
         await context.setOffline(false); await first.reload();
         await first.waitForFunction(() => document.querySelector('#appVersion').textContent !== '—'); await context.setOffline(true);
-        await first.locator('#settingsBtn').click();
+        if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('#settingsBtn').click();
         const blocked = (await collection()).bottles.find(bottle => bottle.id === 'new').photoId;
         await first.evaluate(blocked => {const get = IDBObjectStore.prototype.get; IDBObjectStore.prototype.get = function(key) {if (this.name === 'photos' && key === blocked) throw Error('Synthetic unreadable picture'); return get.call(this, key);};}, blocked);
         const partial = await exported('#exportPhotosBtn');
@@ -156,7 +156,7 @@ const server=http.createServer((request,response)=>{
         const recovered = await recovery.newPage(); recovered.on('dialog', dialog => dialog.accept());
         await recovered.goto('http://127.0.0.1:' + server.address().port + '/');
         await recovered.waitForFunction(() => document.querySelector('#appVersion').textContent !== '—'); await recovery.setOffline(true);
-        await recovered.locator('#settingsBtn').click(); await importFile(recovered, native); await importFile(recovered, pictures);
+        if(await recovered.locator('#detailModal').isVisible()&&!(await recovered.locator('#entryModal').isVisible()))await recovered.locator('#detailModal [data-close]').last().click();await recovered.locator('#settingsBtn').click(); await importFile(recovered, native); await importFile(recovered, pictures);
         const restored = await recovered.evaluate(() => ({collection: CellarInboxCore.readCollection(localStorage), notes: localStorage.getItem('cellar.notes.v1'), corrections: CellarVoiceMemory.list()}));
         assert.equal(restored.collection.bottles.length, 2); assert.equal(restored.collection.receipts.length, 1); assert.equal(restored.notes, native.notes);
         assert.ok(restored.corrections.some(entry => entry.phrase === 'synthetic new mapping'));

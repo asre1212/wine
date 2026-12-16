@@ -1,10 +1,10 @@
 /* Cellar service worker — coherent, offline app shell. */
-const CACHE = 'cellar-v35';
+const CACHE = 'cellar-v36';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=2.8.2',
-  './app.js?v=2.8.2',
+  './style.css?v=2.9.0',
+  './app.js?v=2.9.0',
   './auto-backup.js',
   './inbox-core.js?v=2.7.1',
   './inbox.js?v=2.7.1',

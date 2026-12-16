@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.8.2';
+  var APP_VERSION = '2.9.0';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -38,6 +38,10 @@
     photoRemoved: false,
     photoRevision: 0,
     savingEntry: false,
+    detailId: '',
+    detailRevision: 0,
+    entryBaseline: '',
+    entryPhotoChanged: false,
     editingBottleVersion: '',
     batch: [],
     batchDelivery: null
@@ -178,7 +182,7 @@
   }
 
   function focusModal(modal) {
-    var target = modal.querySelector('#entryForm [name="name"],#notesArea') || modalFocusables(modal)[0] || modal.querySelector('[role="dialog"]') || modal;
+    var target = modal.querySelector('#detailTitle,#entryForm [name="name"],#notesArea') || modalFocusables(modal)[0] || modal.querySelector('[role="dialog"]') || modal;
     if (target.tabIndex < 0) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
   }
@@ -193,11 +197,17 @@
     modal.classList.remove('hidden');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    byId('detailModal').inert = modal.id !== 'detailModal' && !byId('detailModal').classList.contains('hidden');
     focusModal(modal);
   }
 
-  function closeModal(modal) {
+  function closeModal(modal, committed) {
     if (!modal) return;
+    if (modal.id === 'entryModal' && !committed) {
+      if (state.savingEntry) return;
+      if ((entryFingerprint() !== state.entryBaseline || state.entryPhotoChanged) && !confirm('Discard unsaved bottle changes?')) return;
+    }
+    if (modal.id === 'detailModal') state.detailRevision += 1;
     if (modal.id === 'entryModal') {
       state.photoRevision += 1;
       window.dispatchEvent(new CustomEvent('cellar-entry-close'));
@@ -206,6 +216,7 @@
     modal.setAttribute('aria-hidden', 'true');
     modalStack = modalStack.filter(function (item) { return item !== modal; });
     if (!topModal()) document.body.style.overflow = '';
+    if (topModal() === byId('detailModal')) byId('detailModal').inert = false;
     var opener = modalOpeners.get(modal);
     if (opener && !opener.isConnected && opener.dataset && opener.dataset.id) {
       var id = opener.dataset.id;
@@ -322,7 +333,7 @@
         ? '<div class="card-thumb"><img alt="" src="' + escapeHtml(bottle.photo) + '" /></div>'
         : '<div class="card-thumb" data-photo-id="' + escapeHtml(bottle.photoId) + '"></div>';
     }
-    return '<article class="card ' + (bottle.cellar ? 'cellar' : 'tasted') + (hasThumb ? ' has-thumb' : '') + '" data-id="' + escapeHtml(bottle.id) + '" tabindex="0">' +
+    return '<article class="card ' + (bottle.cellar ? 'cellar' : 'tasted') + (hasThumb ? ' has-thumb' : '') + '" data-id="' + escapeHtml(bottle.id) + '" tabindex="0" role="button" aria-label="View bottle details: ' + escapeHtml(bottle.name) + '">' +
       '<div class="card-rank">' + escapeHtml(rankLabel) + '</div>' +
       thumbHtml +
       '<div class="card-main"><h3 class="card-title">' + escapeHtml(bottle.name) + '</h3>' +
@@ -787,6 +798,51 @@
     }
   }
 
+  function entryFingerprint() {
+    var form = byId('entryForm');
+    return JSON.stringify(Array.from(form.elements).filter(function (el) { return el.name && el.type !== 'file'; }).map(function (el) { return [el.name, el.type === 'checkbox' ? el.checked : el.value]; }));
+  }
+
+  function openDetail(id, opener) {
+    var bottle = state.bottles.find(function (item) { return item.id === id; });
+    if (!bottle) return;
+    state.detailId = id;
+    var revision = ++state.detailRevision;
+    byId('detailName').textContent = bottle.name;
+    byId('detailCategory').textContent = CATEGORY_LABELS[bottle.category] + ' · ' + bottle.type + (bottle.subtype ? ' · ' + bottle.subtype : '');
+    byId('detailRating').textContent = bottle.wantToTry ? 'Want to try' : bottle.cellar ? 'In cellar · untasted' : bottle.rating === null ? 'Not rated' : displayRating(bottle.rating) + ' / 5';
+    var fields = byId('detailFields'); fields.replaceChildren();
+    [['Price', bottle.price === null ? null : '$' + bottle.price], ['Price year', bottle.priceYear], ['Bought', bottle.yearBought], ['Tasted', bottle.yearDrank]].forEach(function (pair) {
+      if (pair[1] === null || pair[1] === undefined || pair[1] === '') return;
+      var term = document.createElement('dt'), value = document.createElement('dd');
+      term.textContent = pair[0]; value.textContent = String(pair[1]); fields.append(term, value);
+    });
+    byId('detailNotes').textContent = bottle.notes || 'No notes yet.';
+    var sources = byId('detailSources'); sources.replaceChildren();
+    (bottle.tastingSources || []).forEach(function (source) {
+      try {
+        var url = new URL(source.url);
+        if (url.protocol !== 'https:' || url.username || url.password) return;
+        var line = document.createElement('p'), link = document.createElement('a');
+        link.textContent = source.title; link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        line.append(link); sources.append(line);
+      } catch (_) {}
+    });
+    var photo = byId('detailPhotoBtn'), image = photo.querySelector('img');
+    image.alt = 'Photo of ' + bottle.name;
+    photo.classList.add('hidden'); image.removeAttribute('src'); byId('bottleDetail').classList.remove('has-photo');
+    function showPhoto(data) {
+      if (state.detailRevision !== revision || !/^data:image\/(?:png|jpeg|webp|gif);/i.test(data || '')) return;
+      image.src = data; photo.classList.remove('hidden'); byId('bottleDetail').classList.add('has-photo');
+    }
+    if (bottle.photo) showPhoto(bottle.photo);
+    else if (bottle.photoId) loadPhoto(bottle.photoId).then(showPhoto).catch(function () { toast('Could not load saved picture'); });
+    openModal('detailModal');
+    var card = opener || Array.from(document.querySelectorAll('.card')).find(function (item) { return item.dataset.id === id; });
+    if (card) modalOpeners.set(byId('detailModal'), card);
+    byId('detailModal').querySelector('.sheet').scrollTop = 0;
+  }
+
   function bottleEditVersion(bottle) {
     if (!bottle) return '';
     // Legacy records can acquire default timestamps when normalized. Compare details.
@@ -800,6 +856,7 @@
     form.reset();
     state.draftPhoto = '';
     state.photoRemoved = false;
+    state.entryPhotoChanged = false;
     var bottle = id ? state.bottles.find(function (item) { return item.id === id; }) : null;
     state.editingBottleVersion = bottleEditVersion(bottle);
     var category = bottle ? bottle.category : state.category;
@@ -832,6 +889,7 @@
     setCellarFormState(!!(bottle && (bottle.cellar || bottle.wantToTry)));
     updateStars(form.elements.rating.value);
     showTastingSources(bottle ? bottle.tastingSources : []);
+    state.entryBaseline = entryFingerprint();
     openModal('entryModal');
   }
 
@@ -920,7 +978,8 @@
       state.photoRemoved = false;
       renderList();
       updateCount();
-      closeModal(byId('entryModal'));
+      closeModal(byId('entryModal'), true);
+      openDetail(bottle.id);
       toast(existing ? 'Updated' : 'Saved');
     }).catch(function (error) {
       console.error(error);
@@ -946,7 +1005,8 @@
     state.bottles = next;
     renderList();
     updateCount();
-    closeModal(byId('entryModal'));
+    closeModal(byId('entryModal'), true);
+    closeModal(byId('detailModal'), true);
     toast('Deleted');
   }
 
@@ -1362,17 +1422,14 @@
       var previewImage = preview.querySelector('img');
       if (previewImage && previewImage.src) { openPhotoViewer(previewImage.src); return; }
     }
-    var thumb = event.target.closest('.card-thumb');
-    if (thumb) {
-      var thumbImage = thumb.querySelector('img');
-      // Tap the picture to see it full screen; if it has not loaded yet, open the bottle instead.
-      if (thumbImage && thumbImage.src) { openPhotoViewer(thumbImage.src); return; }
-    }
     var card = event.target.closest('.card');
-    if (card) { openEntry(card.dataset.id); return; }
+    if (card) { openDetail(card.dataset.id, card); return; }
     var button = event.target.closest('button');
     if (!button) return;
-    if (button.id === 'addBtn') openEntry(null);
+    if (button.id === 'detailEditBtn') { openEntry(state.detailId); modalOpeners.set(byId('entryModal'), button); }
+    else if (button.id === 'detailPhotoBtn') openPhotoViewer(button.querySelector('img').src);
+    else if (button.id === 'entryCancelBtn') closeModal(byId('entryModal'));
+    else if (button.id === 'addBtn') openEntry(null);
     else if (button.id === 'settingsBtn') {
       updateCount();
       if (!state.batch.length) byId('batchCategory').value = state.category;
@@ -1380,7 +1437,7 @@
     }
     else if (button.id === 'notesBtn') openNotes();
     else if (button.id === 'deleteBtn') deleteEntry();
-    else if (button.id === 'removePhotoBtn') { state.photoRemoved = true; setPhotoPreview(''); toast('Picture removed'); }
+    else if (button.id === 'removePhotoBtn') { state.photoRemoved = true; state.entryPhotoChanged = true; setPhotoPreview(''); toast('Picture removed'); }
     else if (button.id === 'exportJsonBtn') exportJson();
     else if (button.id === 'exportPhotosBtn') exportPhotos();
     else if (button.id === 'exportXlsxBtn') exportExcel();
@@ -1419,6 +1476,7 @@
       target.value = '';
     } else if ((target.id === 'photoInput' || target.id === 'photoLibraryInput') && target.files && target.files[0]) {
       var submit = document.querySelector('#entryForm button[type="submit"]');
+      state.entryPhotoChanged = true;
       var requestRevision = ++state.photoRevision;
       if (submit) submit.disabled = true;
       toast('Optimizing picture…');
@@ -1519,11 +1577,12 @@
       if (event.key === 'Tab' && modal) {
         var items = modalFocusables(modal), first = items[0], last = items[items.length - 1];
         if (!first) { event.preventDefault(); focusModal(modal); return; }
+        if (items.indexOf(event.target) < 0) { event.preventDefault(); (event.shiftKey ? last : first).focus(); return; }
         if (event.shiftKey && (event.target === first || !modal.contains(event.target))) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && (event.target === last || !modal.contains(event.target))) { event.preventDefault(); first.focus(); }
       }
       if ((event.key === 'Enter' || event.key === ' ') && event.target.classList && event.target.classList.contains('card')) {
-        event.preventDefault(); openEntry(event.target.dataset.id);
+        event.preventDefault(); openDetail(event.target.dataset.id, event.target);
       }
     });
     document.addEventListener('focusout', function (event) {

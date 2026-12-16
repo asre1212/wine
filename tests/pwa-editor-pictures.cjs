@@ -51,13 +51,13 @@ const server=http.createServer((request,response)=>{
         };
       };
     }), id);
-    await first.locator('#settingsBtn').click();
+    if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('#settingsBtn').click();
     await importFile(first, {bottles: [{id: 'shared', name: 'Synthetic original', category: 'wine', type: 'Red', notes: 'Original synthetic note', photo: images[0]}]});
-    await second.locator('#settingsBtn').click();
+    if(await second.locator('#detailModal').isVisible()&&!(await second.locator('#entryModal').isVisible()))await second.locator('#detailModal [data-close]').last().click();await second.locator('#settingsBtn').click();
     if (process.argv.includes('--delete')) {
       const sharedPhoto = (await collection()).bottles[0].photoId;
       await first.locator('#settingsModal .sheet-header [data-close]').click();
-      await first.locator('.card[data-id="shared"] .card-main').click();
+      if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('.card[data-id="shared"] .card-main').click();if(await first.locator('#detailEditBtn').isVisible())await first.locator('#detailEditBtn').click();
       await importFile(second, {bottles: [{id: 'survivor', name: 'Synthetic concurrent survivor', category: 'wine', type: 'Red', photoId: sharedPhoto}]});
       const readableBeforeDelete = await first.evaluate(() => localStorage.getItem('cellar.bottles.v1'));
       await first.evaluate(() => localStorage.setItem('cellar.bottles.v1', '{unreadable'));
@@ -113,7 +113,7 @@ const server=http.createServer((request,response)=>{
       console.log(JSON.stringify({passed: true, staleTabLegacyPictureAlias: true, transactionTimeAlias: true, collectionUnchanged: true, unreadableExplicitPhotoRecovery: true}));
     } else {
       await first.locator('#settingsModal .sheet-header [data-close]').click();
-      await first.locator('.card[data-id="shared"] .card-main').click();
+      if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('.card[data-id="shared"] .card-main').click();if(await first.locator('#detailEditBtn').isVisible())await first.locator('#detailEditBtn').click();
       await first.waitForFunction(() => document.querySelector('#photoPreview img').src.startsWith('data:image/'));
       await first.locator('#entryForm [name=name]').fill('Synthetic user draft');
       await importFile(second, {bottles: [{id: 'shared', name: 'Synthetic newer', category: 'wine', type: 'Red', notes: 'Newer synthetic note', photo: images[1]}]});
@@ -131,10 +131,10 @@ const server=http.createServer((request,response)=>{
       assert.equal((await collection()).bottles[0].notes, 'Original synthetic note', 'explicit replacement keeps the established full-form contract');
       // A deleted bottle must not be resurrected by a stale editor without consent.
       replaceChanged = false;
-      await first.locator('.card[data-id="shared"] .card-main').click();
+      if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('.card[data-id="shared"] .card-main').click();if(await first.locator('#detailEditBtn').isVisible())await first.locator('#detailEditBtn').click();
       await first.waitForFunction(() => document.querySelector('#photoPreview img').src.startsWith('data:image/'));
       await second.locator('#settingsModal .sheet-header [data-close]').click();
-      await second.locator('.card[data-id="shared"] .card-main').click();
+      if(await second.locator('#detailModal').isVisible()&&!(await second.locator('#entryModal').isVisible()))await second.locator('#detailModal [data-close]').last().click();await second.locator('.card[data-id="shared"] .card-main').click();if(await second.locator('#detailEditBtn').isVisible())await second.locator('#detailEditBtn').click();
       await second.locator('#deleteBtn').click();
       await second.waitForFunction(() => document.querySelector('#entryModal').getAttribute('aria-hidden') === 'true');
       await first.locator('#entryForm [type=submit]').click();
@@ -146,7 +146,7 @@ const server=http.createServer((request,response)=>{
       await context.setOffline(false); await first.reload();
       await first.waitForFunction(() => document.querySelector('#appVersion').textContent !== '—'); await context.setOffline(true);
       const promptsBefore = changedPrompts;
-      await first.locator('.card[data-id="legacy"] .card-main').click();
+      if(await first.locator('#detailModal').isVisible()&&!(await first.locator('#entryModal').isVisible()))await first.locator('#detailModal [data-close]').last().click();await first.locator('.card[data-id="legacy"] .card-main').click();if(await first.locator('#detailEditBtn').isVisible())await first.locator('#detailEditBtn').click();
       await first.locator('#entryForm [name=name]').fill('Synthetic legacy edit');
       await first.locator('#entryForm [type=submit]').click();
       await first.waitForFunction(() => document.querySelector('#entryModal').getAttribute('aria-hidden') === 'true');

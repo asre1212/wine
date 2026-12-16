@@ -24,7 +24,7 @@ test('simplified editor preserves saved dates and corrections on edits and statu
  let records=JSON.parse(w.localStorage.getItem('cellar.bottles.v1'));assert.equal(records[0].yearBought,null);assert.equal(records[0].yearDrank,null);
  records[0].yearBought=2021;records[0].yearDrank=2024;w.localStorage.setItem('cellar.bottles.v1',JSON.stringify(records));w.dispatchEvent(new w.StorageEvent('storage',{key:'cellar.bottles.v1'}));await tick();
  for(const status of ['cellar','wantToTry','tasted']){
-  $('list').querySelector('.card').click();input(w,form.elements.name,'Edited '+status);
+  $('list').querySelector('.card').click();$('detailEditBtn').click();input(w,form.elements.name,'Edited '+status);
   form.elements.cellar.checked=status==='cellar';form.elements.wantToTry.checked=status==='wantToTry';
   form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
   const saved=JSON.parse(w.localStorage.getItem('cellar.bottles.v1'))[0];assert.equal(saved.yearBought,2021);assert.equal(saved.yearDrank,2024);assert.equal(saved.notes,'Personal note');
@@ -67,6 +67,16 @@ test('wine hierarchy and sake/liquor grouping, flat sorts and keyboard entry sta
  for(const [category,grouped,flat] of [['sake',['s1','s2'],['s2','s1']],['liquor',['l1','l2'],['l2','l1']]]){
   w.document.querySelector('.tab[data-cat="'+category+'"]').click();change('sortBy','rating-desc');assert.deepEqual(ids(),grouped);assert.equal($('list').querySelectorAll('.group-header').length,2);change('sortBy','name');assert.deepEqual(ids(),flat);assert.equal($('list').querySelectorAll('.group-header').length,0);
  }
- const card=$('list').querySelector('.card');card.focus();card.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal($('entryModal').getAttribute('aria-hidden'),'false');assert.equal($('entryForm').elements.name.value,'Alpha rum');w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal($('entryModal').getAttribute('aria-hidden'),'true');
+ const card=$('list').querySelector('.card');card.focus();card.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert.equal($('detailModal').getAttribute('aria-hidden'),'false');assert.equal($('detailName').textContent,'Alpha rum');$('detailEditBtn').click();assert.equal($('entryForm').elements.name.value,'Alpha rum');w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal($('entryModal').getAttribute('aria-hidden'),'true');
+ }finally{dom.window.close();}
+});
+
+test('saved cards open text-only details; explicit edit, discard and save return to details',async()=>{
+ const {dom,w,$,form}=await setup();try{
+ $('addBtn').click();input(w,form.elements.name,'Saved <b>bottle</b>');input(w,form.elements.notes,'Notes <img src=x onerror=alert(1)>');form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+ assert.equal($('detailName').textContent,'Saved <b>bottle</b>');assert.equal($('detailNotes').querySelector('img'),null);assert.equal($('detailModal').querySelector('input,textarea,select'),null);assert.equal(w.document.activeElement.id,'detailTitle');
+ $('detailEditBtn').click();assert.equal(w.document.activeElement,form.elements.name);input(w,form.elements.name,'Unsaved');w.confirm=()=>false;$('entryCancelBtn').click();assert.equal($('entryModal').getAttribute('aria-hidden'),'false');assert.equal(form.elements.name.value,'Unsaved');
+ w.confirm=()=>true;$('entryCancelBtn').click();assert.equal($('entryModal').getAttribute('aria-hidden'),'true');assert.equal($('detailName').textContent,'Saved <b>bottle</b>');assert.equal(w.document.activeElement.id,'detailEditBtn');
+ $('detailEditBtn').click();input(w,form.elements.name,'Updated');form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();assert.equal($('detailName').textContent,'Updated');assert.equal(w.document.activeElement.id,'detailTitle');
  }finally{dom.window.close();}
 });

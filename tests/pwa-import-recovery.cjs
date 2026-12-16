@@ -27,7 +27,7 @@ const server=http.createServer((request,response)=>{
  async function collectionQuota(key){await page.evaluate(key=>{window.syntheticBlockedKey=key;if(!window.realStorageSet){window.realStorageSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===window.syntheticBlockedKey)throw Error('Synthetic '+k+' quota');return window.realStorageSet.call(this,k,v);};}},key);}
  async function photoQuota(method,failAt){await page.evaluate(({method,failAt})=>{window.realPhotoMethod=IDBObjectStore.prototype[method];let count=0;IDBObjectStore.prototype[method]=function(...args){if(this.name==='photos'&&++count===failAt)throw Error('Synthetic photo quota');return window.realPhotoMethod.apply(this,args);};}, {method,failAt});}
  async function restorePhotoMethod(method){await page.evaluate(method=>IDBObjectStore.prototype[method]=window.realPhotoMethod,method);}
- await page.locator('#settingsBtn').click();
+ if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#settingsBtn').click();
  await importFile([{id:'original',name:'Synthetic original',category:'wine',type:'Red',photo:images[0]}]);await page.waitForFunction(()=>document.querySelector('#toast').textContent==='Imported 1 bottles',null,{polling:100});
  const originalPhoto=(await collection()).bottles[0].photoId,initial=await stored(),initialKeys=await keys();
  await collectionQuota('cellar.bottles.v1');
