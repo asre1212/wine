@@ -968,10 +968,11 @@ body { max-width: 1120px; margin-inline: auto; }
   :root { --gutter: 24px; }
   .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; }
   .filter-row { gap: 20px; }
-  .bottle-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); column-gap: 24px; }
+  .bottle-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); column-gap: 24px; }
   .card { padding-block: 16px; }
   .card-notes { -webkit-line-clamp: 2; }
-  .wine-type-heading { font-size: 1.75rem; }
+  .wine-type-heading { font-size: 1.375rem; }
+  .wine-style-heading { font-size: .75rem; }
   .modal { align-items: center; padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bot)) max(16px, var(--safe-left)); }
   .sheet { max-width: 760px; border-radius: 18px; padding-inline: 24px; padding-bottom: 24px; }
   #entryForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }

@@ -228,3 +228,9 @@ width, its uncropped photo appears in a larger left column with fields on the
 right. Narrow screens, enlarged text and bottles without photos keep the regular
 form. The layout uses a progressive container query; existing photo storage,
 replacement/removal and full-screen viewing remain unchanged.
+
+Expanded collection grids reserve empty column tracks: a single bottle or partially
+filled subgroup keeps the same card width as a full subgroup at that screen size.
+Wide-screen color/style headings are more compact; phone headings are unchanged.
+Run `node tests/pwa-card-tracks.cjs` with the optional Playwright setup to compare
+1-, 2- and 7-bottle groups across categories, safe areas and enlarged text.
