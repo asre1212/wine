@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=2.7.11" />
+  <link rel="stylesheet" href="style.css?v=2.8.0" />
   <title>Cellar</title>
 
 </head>
@@ -31,7 +31,7 @@
     </button>
   </header>
 
-  <nav class="tabs" role="tablist">
+  <nav class="tabs" role="tablist" aria-label="Bottle category">
     <button class="tab active" data-cat="wine" role="tab">Wine</button>
     <button class="tab" data-cat="sake" role="tab">Sake</button>
     <button class="tab" data-cat="liquor" role="tab">Liquor</button>
@@ -39,14 +39,14 @@
 
   <section class="filters">
     <div class="filter-row">
-      <select id="typeFilter" class="select"><option value="">All types</option></select>
-      <select id="statusFilter" class="select">
+      <select id="typeFilter" class="select" aria-label="Filter by type"><option value="">All types</option></select>
+      <select id="statusFilter" class="select" aria-label="Filter by status">
         <option value="all">All bottles</option>
         <option value="drank">Tasted</option>
         <option value="cellar">In cellar</option>
         <option value="wantToTry">Want to try</option>
       </select>
-      <select id="sortBy" class="select">
+      <select id="sortBy" class="select" aria-label="Sort bottles">
         <option value="rating-desc">Rating ↓</option>
         <option value="rating-asc">Rating ↑</option>
         <option value="name">Name A–Z</option>
@@ -55,7 +55,7 @@
       </select>
     </div>
     <div class="filter-row search-row">
-      <input id="searchInput" class="search" placeholder="Search bottles…" />
+      <input id="searchInput" class="search" type="search" aria-label="Search bottles" placeholder="Search bottles…" />
     </div>
   </section>
 
@@ -76,20 +76,23 @@
         <input type="hidden" name="id" />
         <input type="hidden" name="category" />
 
-        <label class="field">
+        <label class="field entry-name">
           <span>Name</span>
           <input name="name" required maxlength="120" autocomplete="off" />
         </label>
 
-        <label class="field">
-          <span>Type</span>
-          <select name="type" required></select>
-        </label>
+        <div class="entry-types">
+          <label class="field">
+            <span>Type</span>
+            <select name="type" required></select>
+          </label>
 
-        <label class="field wine-subtype-field hidden">
-          <span>Style <em>(optional)</em></span>
-          <select name="subtype"></select>
-        </label>
+          <label class="field wine-subtype-field hidden">
+            <span>Style <em>(optional)</em></span>
+            <select name="subtype"></select>
+          </label>
+
+        </div>
 
         <div class="field-group">
           <label class="field check">
@@ -111,7 +114,7 @@
           </div>
         </label>
 
-        <label class="field">
+        <label class="field entry-notes">
           <span>Notes</span>
           <textarea name="notes" rows="3" maxlength="2000"></textarea>
         </label>
@@ -267,7 +270,7 @@
   <!-- The app must never wait on the optional Excel library. -->
   <script src="inbox-core.js?v=2.7.1"></script>
   <script src="auto-backup.js"></script>
-  <script src="app.js?v=2.7.11"></script>
+  <script src="app.js?v=2.8.0"></script>
   <script src="voice-parser.js?v=2.7.1"></script>
   <script src="voice-memory.js?v=2.7.1"></script>
   <script src="inbox.js?v=2.7.1"></script>

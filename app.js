@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.11';
+  var APP_VERSION = '2.8.0';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -355,7 +355,7 @@
         styleOrder.map(function (style) {
           return '<section class="wine-style-group" aria-label="' + escapeHtml(style) + '">' +
             '<h3 class="group-header wine-style-heading">' + escapeHtml(style) + '</h3>' +
-            styles[style].map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('') + '</section>';
+            '<div class="bottle-grid">' + styles[style].map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('') + '</div></section>';
         }).join('') + '</section>';
     }).join('');
   }
@@ -378,7 +378,7 @@
       return;
     }
     if (state.sortBy !== 'rating-desc' && state.sortBy !== 'rating-asc') {
-      list.innerHTML = bottles.map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('');
+      list.innerHTML = '<div class="bottle-grid">' + bottles.map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('') + '</div>';
       hydrateCardThumbs();
       return;
     }
@@ -391,7 +391,7 @@
     list.innerHTML = orderedGroupNames(groups).map(function (name) {
       var label = name === '__cellar__' ? 'In cellar' : name.replace(/^[^·]+ · /, '');
       return '<div class="group-header">' + escapeHtml(label) + '</div>' +
-        groups[name].map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('');
+        '<div class="bottle-grid">' + groups[name].map(function (bottle) { return cardHtml(bottle, ranks[bottle.id]); }).join('') + '</div>';
     }).join('');
     hydrateCardThumbs();
   }
@@ -1485,7 +1485,21 @@
     }
   };
 
+  // Follow the visible viewport when browser chrome or an on-screen keyboard
+  // reduces it. Reflow existing controls; never rebuild a draft on resize.
+  function syncVisibleViewport() {
+    var viewport = window.visualViewport;
+    if (!viewport || viewport.scale !== 1) return; // Keep pinch zoom under browser control.
+    document.documentElement.style.setProperty('--visible-height', viewport.height + 'px');
+    document.documentElement.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+  }
+
   function init() {
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncVisibleViewport);
+      window.visualViewport.addEventListener('scroll', syncVisibleViewport);
+      syncVisibleViewport();
+    }
     state.bottles = loadBottles();
     document.addEventListener('click', handleClick);
     document.addEventListener('change', handleChange);
