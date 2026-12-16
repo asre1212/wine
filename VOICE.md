@@ -1,12 +1,15 @@
-# Bottle text and name corrections
+# Removed entry helpers and data compatibility
 
-Open **+ → Bottle text & teaching** to type or paste one bottle description, then
-choose **Fill bottle fields**. Review the fields and tap Save. Common wine names
-and locally taught phrases are still supported. Corrections stay on this device
-and remain included in JSON backups and imports.
+The shared Add/Edit Bottle editor no longer includes microphone dictation,
+online tasting-note lookup, Bottle text & teaching, or Bought/Tasted date inputs.
+Type directly into Name and Notes, and use the remaining style, rating, price,
+price year and photo controls as before.
 
-Microphone dictation, speech-model downloads, and online tasting-note lookup are
-removed. The Notes field remains editable. Previously saved notes and their
-source links remain stored and can be exported or imported as before.
+Previously stored purchase/tasting years remain unchanged when a bottle is edited,
+including when its cellar/want-to-try status changes. New manual entries leave
+those years unset. Imported years remain supported in backups, lists and sorting.
+Saved name corrections remain in local storage and JSON/automatic backups; the
+parser and memory compatibility modules remain loaded to validate legacy backups.
+Previously saved notes and their source links remain available.
 
-Run `npm test` for parser, correction, editor, backup and data integrity checks.
+Run `npm test` for editor, correction compatibility, backup and data integrity checks.

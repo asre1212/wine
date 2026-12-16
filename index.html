@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=2.7.10" />
+  <link rel="stylesheet" href="style.css?v=2.7.11" />
   <title>Cellar</title>
 
 </head>
@@ -72,31 +72,6 @@
         <h2 id="entryTitle">New Bottle</h2>
         <button class="icon-btn" data-close aria-label="Close">✕</button>
       </div>
-      <section id="voice-panel" class="voice-panel" hidden aria-label="Bottle text">
-        <div class="voice-actions"><strong>Bottle text</strong><button type="button" id="voice-cancel" class="btn-ghost">Close</button></div>
-        <p class="muted small">Type or paste one bottle at a time, then review the filled fields before saving.</p>
-        <p class="muted small">Try: “William Fèvre Chablis 2022, rating four point seven five, price sixty dollars. Notes crisp and mineral.”</p>
-        <label class="field"><span>Bottle description</span><textarea id="voice-text" rows="3" maxlength="3000" placeholder="Type or paste a bottle…"></textarea></label>
-        <div class="voice-actions"><button type="button" id="voice-parse" class="btn-primary">Fill bottle fields</button></div>
-        <p id="voice-status" class="muted small" role="status" aria-live="polite"></p>
-        <button type="button" id="voice-teach-current" class="btn-ghost" hidden>Teach this name correction</button>
-        <details id="voice-memory"><summary>Teach names &amp; phrases</summary>
-          <p class="muted small">Save a phrase and the correct name. Optional type/style helps sort future entries.</p>
-          <form id="voice-memory-form">
-            <label class="field"><span>Phrase / nickname</span><input id="voice-memory-phrase" required maxlength="120" placeholder="William fever" /></label>
-            <label class="field"><span>Correct name</span><input id="voice-memory-name" required maxlength="120" placeholder="William Fèvre" list="voice-names" /></label>
-            <div class="field-row"><label class="field"><span>Wine type (optional)</span><select id="voice-memory-type"></select></label><label class="field"><span>Style (optional)</span><select id="voice-memory-style"></select></label></div>
-            <div class="voice-actions"><button id="voice-memory-save" class="btn-primary" type="submit">Remember phrase</button><button type="button" id="voice-memory-cancel" class="btn-ghost" hidden>Cancel edit</button></div>
-          </form>
-          <p id="voice-memory-status" class="muted small" role="status"></p>
-          <p id="voice-memory-count" class="muted small"></p>
-          <div id="voice-memory-list" class="voice-scroll"></div>
-          <button type="button" id="voice-memory-clear" class="btn-ghost danger" hidden>Clear saved corrections</button>
-          <details id="voice-dictionary"><summary>Common wine names &amp; regions</summary><input id="voice-dictionary-search" class="search" placeholder="Search Napa, France, Chablis…" aria-label="Search common wine phrases"/><div id="voice-dictionary-list" class="voice-scroll"></div></details>
-          <datalist id="voice-names"></datalist>
-        </details>
-      </section>
-      <div class="voice-open-row"><button type="button" id="voice-open" class="btn-ghost">Bottle text &amp; teaching</button></div>
       <form id="entryForm" class="form" action="javascript:void(0)" novalidate>
         <input type="hidden" name="id" />
         <input type="hidden" name="category" />
@@ -153,16 +128,6 @@
           </label>
         </div>
 
-        <div class="field-row">
-          <label class="field">
-            <span>Bought</span>
-            <input name="yearBought" type="number" inputmode="numeric" min="1900" max="2100" />
-          </label>
-          <label class="field">
-            <span>Tasted</span>
-            <input name="yearDrank" type="number" inputmode="numeric" min="1900" max="2100" />
-          </label>
-        </div>
 
         <div class="photo-field">
           <div class="photo-copy">
@@ -302,10 +267,9 @@
   <!-- The app must never wait on the optional Excel library. -->
   <script src="inbox-core.js?v=2.7.1"></script>
   <script src="auto-backup.js"></script>
-  <script src="app.js?v=2.7.10"></script>
+  <script src="app.js?v=2.7.11"></script>
   <script src="voice-parser.js?v=2.7.1"></script>
   <script src="voice-memory.js?v=2.7.1"></script>
-  <script src="voice.js?v=2.7.10"></script>
   <script src="inbox.js?v=2.7.1"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" async></script>
 </body>

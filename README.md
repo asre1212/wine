@@ -2,10 +2,11 @@
 
 A local-first iPhone-friendly Progressive Web App for tracking your wine, sake, and liquor collection. All data lives on the device. No accounts, no servers.
 
-Bottle descriptions can be typed or pasted to fill fields, with common wine phrases
-and locally saved name corrections. Microphone dictation and online tasting-note
-lookup have been removed. Typed and saved notes remain available.
-See [VOICE.md](VOICE.md) for the text helper and backup compatibility.
+The bottle editor keeps manual name, style, rating, Notes, price and photo controls.
+Microphone dictation, online tasting-note lookup, the bottle-text/teaching helper,
+and Bought/Tasted inputs have been removed. Existing notes, purchase/tasting years
+and saved corrections remain stored and included in backups.
+See [VOICE.md](VOICE.md) for compatibility details.
 
 ## Features
 
@@ -19,7 +20,7 @@ Each bottle entry can include one local picture from the iPhone camera roll, cam
 
 
 - Three sections: **Wine**, **Sake**, **Liquor**, each with its own type categories.
-- Add bottles with name, type, tasting notes, price + price year, year bought, year drank.
+- Add bottles with name, type, tasting notes, price + price year, and a photo.
 - Rating from 0–5 with up to two decimals (e.g. `4.75`).
 - Mark a bottle as **In cellar** (untasted) — it's tracked but doesn't get a rating.
 - Auto-ranking within each category by type, sorted by rating.

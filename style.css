@@ -641,25 +641,8 @@ input, select, textarea, button { font-size: 16px; }
 
 .hidden, [hidden] { display: none !important; }
 
-/* Typed bottle entry uses the existing entry sheet. */
 .sheet-header h2 { flex: 1; }
-.voice-panel { border: 1px solid rgba(139,111,63,.24); border-radius: 12px; background: var(--gold-soft); padding: 14px; margin: 0 0 14px; }
-.voice-panel { margin: 0 20px 12px; }
-.voice-panel .field { margin: 12px 0; }
-.voice-panel p { margin: 8px 0; line-height: 1.5; }
-.voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
-.voice-actions > strong { flex: 1; }
-.voice-actions .btn-ghost, .voice-actions .btn-primary { padding: 10px 12px; min-height: 42px; }
-.voice-panel summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
-.voice-panel select, .voice-panel input, .voice-panel textarea { width: 100%; min-width: 0; font-size: 16px; }
-.voice-panel .field-row > .field { min-width: 0; }
-.voice-open-row { margin: 0 20px 12px; }
-.voice-open-row .btn-ghost { font-size: 12px; padding: 8px 12px; }
-.voice-scroll { max-height: 220px; overflow-y: auto; }
-.voice-dictionary-row { padding: 10px 0; border-bottom: 1px solid rgba(139,111,63,.2); overflow-wrap: anywhere; }
-.voice-dictionary-row p { font-size: 12px; }
 #tasting-saved-sources a { color: var(--gold-deep); overflow-wrap: anywhere; }
-#voice-status, #voice-memory-status { overflow-wrap: anywhere; }
 
 /* ─────────────────────────────────
    Settings
@@ -923,8 +906,6 @@ input, select, textarea, button { font-size: 16px; }
 .batch-card-heading { flex-wrap: wrap; }
 
 
-.voice-panel input, .voice-panel select, .voice-panel textarea { min-height: 44px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--paper); font-family: var(--sans); }
-.voice-panel { margin-left: 0; margin-right: 0; }
 
 /* Chat batch inbox */
 .inbox-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: .75rem 0; }

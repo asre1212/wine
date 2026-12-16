@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.10';
+  var APP_VERSION = '2.7.11';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -814,8 +814,6 @@
       form.elements.notes.value = bottle.notes;
       form.elements.price.value = bottle.price === null ? '' : bottle.price;
       form.elements.priceYear.value = bottle.priceYear === null ? '' : bottle.priceYear;
-      form.elements.yearBought.value = bottle.yearBought === null ? '' : bottle.yearBought;
-      form.elements.yearDrank.value = bottle.yearDrank === null ? '' : bottle.yearDrank;
       setPhotoPreview(bottle.photo || '');
       if (!bottle.photo && bottle.photoId) {
         var previewRevision = state.photoRevision;
@@ -839,13 +837,10 @@
   function setCellarFormState(isCellar) {
     var ratingField = document.querySelector('.rating-field');
     var rating = document.querySelector('input[name="rating"]');
-    var year = document.querySelector('input[name="yearDrank"]');
     if (ratingField) ratingField.style.opacity = isCellar ? '0.5' : '1';
     if (rating) rating.disabled = isCellar;
-    if (year) year.disabled = isCellar;
     if (isCellar) {
       if (rating) rating.value = '';
-      if (year) year.value = '';
       updateStars('');
     }
   }
@@ -889,8 +884,9 @@
       photoId: state.photoRemoved ? '' : (existing ? existing.photoId : ''),
       price: numberOrNull(formValue(form, 'price')),
       priceYear: numberOrNull(formValue(form, 'priceYear')),
-      yearBought: numberOrNull(formValue(form, 'yearBought')),
-      yearDrank: cellar || wantToTry ? null : numberOrNull(formValue(form, 'yearDrank')),
+      // These dates are no longer editable; retain stored values on any edit.
+      yearBought: existing ? existing.yearBought : null,
+      yearDrank: existing ? existing.yearDrank : null,
       createdAt: existing ? existing.createdAt : now(),
       updatedAt: now()
     });
@@ -1486,28 +1482,6 @@
       state.batch = checked.bottles.map(function (bottle) { return Object.assign({}, bottle, {reviewed:false}); });
       renderBatchReview();
       return true;
-    }
-  };
-
-  window.CellarVoiceApp = {
-    showSources: showTastingSources,
-    types: TYPES, styles: WINE_STYLES,
-    apply: function (fields) {
-      var form = byId('entryForm');
-      var category = formValue(form, 'category');
-      if (fields.type && category === 'wine') {
-        form.elements.type.value = fields.type;
-        updateWineStyleField(category, fields.type, fields.subtype || '');
-      }
-      ['name', 'notes', 'rating', 'price', 'priceYear', 'yearBought', 'yearDrank'].forEach(function (field) {
-        if (Object.prototype.hasOwnProperty.call(fields, field)) form.elements[field].value = fields[field];
-      });
-      ['cellar','wantToTry'].forEach(function (field) {
-        if (Object.prototype.hasOwnProperty.call(fields, field)) form.elements[field].checked = fields[field];
-      });
-      setCellarFormState(form.elements.cellar.checked || form.elements.wantToTry.checked);
-      updateStars(form.elements.rating.value);
-      window.dispatchEvent(new CustomEvent('cellar-draft-changed'));
     }
   };
 
