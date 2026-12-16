@@ -1,0 +1,51 @@
+// Real entry point, isolated synthetic collection. Optional Playwright runner.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),out=process.env.CELLAR_SCREENSHOTS;
+const server=http.createServer((req,res)=>{
+ const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname).replace(/^\//,'')||'index.html',file=path.resolve(root,name);
+ if(!file.startsWith(root+path.sep)||name==='delivery-key.json'){res.writeHead(403);return res.end();}
+ try{res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}
+});
+const names=['Domaine du Jardin · Chablis 2022','Maison des Collines · Meursault 2021','Les Hauts Vents · Puligny-Montrachet 2020','Clos de la Rivière · Chablis 2023','Domaine des Cèdres · Chablis 2021','La Petite Vallée · Chablis 2022'];
+const bottles=names.map((name,i)=>({id:'synthetic-'+i,name,category:'wine',type:'White',subtype:'Chablis',rating:4.85-i*.1,notes:['Lemon zest and wet stone. Bright, precise finish.','Ripe pear, toasted almond and a long mineral finish.','White flowers and citrus peel. Fresh and beautifully balanced.'][i%3],price:48+i*15,priceYear:2025,yearBought:2024,yearDrank:2026,cellar:false,wantToTry:false,createdAt:i+1,updatedAt:i+1})).concat([{id:'synthetic-sake',name:'Synthetic Junmai',category:'sake',type:'Junmai',rating:4.5,notes:'Rice and melon.',price:40},{id:'synthetic-liquor',name:'Synthetic bourbon',category:'liquor',type:'Bourbon',rating:4,notes:'Oak and spice.'}]);
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
+try{
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ const context=await browser.newContext({viewport:{width:466,height:678},hasTouch:true,isMobile:true});await context.route('https://**',r=>r.abort());
+ await context.addInitScript(records=>{if(!localStorage.getItem('cellar.bottles.v1'))localStorage.setItem('cellar.bottles.v1',JSON.stringify(records));},bottles);
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>navigator.serviceWorker.controller);
+ const stored=await page.evaluate(()=>localStorage.getItem('cellar.bottles.v1'));
+ async function safe(width,height){await page.setViewportSize({width,height});await page.evaluate(({width,height})=>{const s=document.documentElement.style;for(const [key,v] of Object.entries({'--safe-top':height>width?'44px':'0px','--safe-bot':'24px','--safe-left':width>height?'44px':'0px','--safe-right':width>height?'44px':'0px'}))s.setProperty(key,v);},{width,height});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));}
+ async function fit(selector='body'){const state=await page.locator(selector).evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,document:document.documentElement.scrollWidth,viewport:innerWidth}));assert.ok(state.scroll<=state.width+1,selector+' overflow '+JSON.stringify(state));assert.ok(state.document<=state.viewport+1,'document overflow');}
+ if(out)fs.mkdirSync(out,{recursive:true});
+ for(const [label,width,height] of [['outer',466,678],['inner-portrait',626,890],['inner-landscape',890,626]]){
+  await safe(width,height);await fit();const cards=page.locator('.bottle-grid').first().locator('.card');const a=await cards.nth(0).boundingBox(),b=await cards.nth(1).boundingBox();assert.equal(Math.abs(a.y-b.y)<2,width>=600,'column layout '+label);
+  assert.ok((await page.locator('#addBtn').boundingBox()).x+48<=width-(width>height?44:0));
+  if(out)await page.screenshot({path:path.join(out,label+'.png')});
+ }
+ // Preserve filters, category, focus, caret and unsaved values through unfolding / rotation.
+ await page.locator('.tab[data-cat=sake]').click();await page.locator('#typeFilter').selectOption('Junmai');await page.locator('#statusFilter').selectOption('drank');await page.locator('#sortBy').selectOption('name');await page.locator('#searchInput').fill('Synthetic');await page.locator('.card').first().click();await page.locator('[name=name]').fill('Unsaved synthetic draft');await page.locator('[name=notes]').fill('Unsaved note with accents: Fèvre.');await page.locator('[name=notes]').focus();await page.locator('[name=notes]').evaluate(el=>el.setSelectionRange(7,7));
+ if(out)await page.screenshot({path:path.join(out,'editor-landscape.png'),animations:'disabled'});
+ for(const [width,height] of [[320,568],[360,800],[375,667],[390,844],[430,932],[466,678],[678,466],[626,890],[890,626],[844,390],[1024,768],[626,300],[320,240]]){
+  await safe(width,height);await fit('#entryModal .sheet');assert.equal(await page.locator('[name=name]').inputValue(),'Unsaved synthetic draft');assert.equal(await page.locator('[name=notes]').inputValue(),'Unsaved note with accents: Fèvre.');assert.equal(await page.locator('[name=notes]').evaluate(el=>el.selectionStart),7);assert.equal(await page.locator('[name=category]').inputValue(),'sake');assert.equal(await page.locator('#typeFilter').inputValue(),'Junmai');assert.equal(await page.locator('#sortBy').inputValue(),'name');assert.equal(await page.locator('#statusFilter').inputValue(),'drank');assert.equal(await page.locator('#searchInput').inputValue(),'Synthetic');
+  assert.equal(await page.locator('#voice-open,#voice-record,.tasting-panel,#entryForm [name=yearBought],#entryForm [name=yearDrank]').count(),0);
+  await page.locator('#entryForm [type=submit]').scrollIntoViewIfNeeded();const save=await page.locator('#entryForm [type=submit]').boundingBox();assert.ok(save.y>=0&&save.y+save.height<=height+1,'save reachable '+width+'x'+height);
+  await page.locator('#entryModal .sheet').evaluate(el=>el.scrollTop=0);const close=await page.locator('#entryModal .sheet-header [data-close]').boundingBox();assert.ok(close.y>=0&&close.y+close.height<=height,'close reachable');
+ }
+ await safe(626,890);await page.evaluate(()=>{const s=document.documentElement.style;s.setProperty('--safe-left','48px');s.setProperty('--safe-right','48px');s.setProperty('--safe-top','64px');s.setProperty('--safe-bot','34px');});await fit('#entryModal .sheet');
+ const restricted=await page.locator('#entryModal .sheet').boundingBox();assert.ok(restricted.x>=48&&restricted.x+restricted.width<=578,'sheet respects restricted side insets');
+ // Simulate visualViewport keyboard geometry, separately from window dimensions.
+ await page.reload();await page.locator('.tab[data-cat=sake]').click();await page.locator('.card').first().click();
+ await page.evaluate(()=>{window.testViewport=window.visualViewport;Object.defineProperty(window.testViewport,'height',{configurable:true,value:280});Object.defineProperty(window.testViewport,'offsetTop',{configurable:true,value:40});window.testViewport.dispatchEvent(new Event('resize'));});
+ const modal=await page.locator('#entryModal').boundingBox();assert.equal(Math.round(modal.y),40);assert.equal(Math.round(modal.height),280);await fit('#entryModal .sheet');await page.locator('#entryModal .sheet-header [data-close]').click();
+ // Reset the synthetic viewport overrides, then test text enlargement and touch scrolling.
+ await page.reload();
+ for(const [width,height] of [[320,568],[466,678],[626,890],[890,626]]){
+  await safe(width,height);await page.evaluate(()=>document.documentElement.style.fontSize='200%');await fit();await page.locator('#addBtn').click();await fit('#entryModal .sheet');await page.locator('#entryForm [type=submit]').scrollIntoViewIfNeeded();await page.locator('#entryModal .sheet-header [data-close]').click();
+ }
+ await page.evaluate(()=>document.documentElement.style.fontSize='');await safe(466,678);await page.locator('.tab[data-cat=wine]').click();const cdp=await context.newCDPSession(page);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:230,y:520}]});for(let y=500;y>=160;y-=20){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:230,y}]});await page.evaluate(()=>new Promise(requestAnimationFrame));}await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await page.waitForFunction(()=>scrollY>0,null,{timeout:3000}).catch(async()=>{throw Error('Touch scroll did not advance: '+JSON.stringify(await page.evaluate(()=>({height:document.documentElement.scrollHeight,viewport:innerHeight,cards:document.querySelectorAll('.card').length,overflow:document.body.style.overflow,scrollY,modal:!!document.querySelector('.modal:not(.hidden)')}))));});
+ await context.setOffline(true);await page.reload();assert.equal(await page.locator('#appVersion').textContent(),'2.8.0');assert.equal(await page.evaluate(()=>localStorage.getItem('cellar.bottles.v1')),stored);assert.deepEqual(errors,[]);
+ const fallback=await browser.newContext({viewport:{width:390,height:360}});await fallback.route('https://**',r=>r.abort());await fallback.addInitScript(()=>Object.defineProperty(window,'visualViewport',{value:undefined,configurable:true}));const fp=await fallback.newPage();await fp.goto('http://127.0.0.1:'+server.address().port+'/');await fp.locator('#addBtn').click();await fp.locator('#entryModal .sheet').evaluate(el=>el.getAnimations().forEach(a=>a.finish()));const bounds=await fp.locator('#entryModal .sheet').boundingBox();assert.ok(bounds.height<=361&&bounds.y>=-1,'CSS viewport fallback works '+JSON.stringify(bounds));await fp.locator('[name=name]').fill('Fallback draft');await fp.locator('#entryModal .sheet-header [data-close]').click();await fallback.close();
+ console.log(JSON.stringify({passed:true,visualViewportFallback:true,viewports:13,enlargedText:'200%',simulatedSafeAreas:true,touchScroll:true,visualViewportKeyboard:true,resizePreservesDraftAndFilters:true,offline:true,screenshots:out||null}));await context.close();
+}finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1;});

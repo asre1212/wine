@@ -202,3 +202,23 @@ With the same optional browser setup, `node tests/pwa-backup-compatibility.cjs` 
 `node tests/pwa-export-preview.cjs` checks fresh native exports, receipts/notes/corrections and an independent native-plus-Pictures recovery roundtrip. Use `--pictures` for last-loaded photo recovery when storage is unreadable, `--photo` for delayed saved-image reads versus picked/removed drafts, `--missing` for partial photo-read failures, or `--excel`/`--excel-failure` for the local mocked spreadsheet writer interface. The spreadsheet fixture does not verify real XLSX binary encoding or CDN loading. Exports do not write collection storage; unreadable native/spreadsheet exports stop, while Pictures may recover known loaded images with an explicit warning.
 
 `node tests/pwa-photo-ordering.cjs` checks actual local photo decoding with bounded held completion callbacks; modes `--latest`, `--gate`, `--remove`, `--switch` and `--error` cover pending picks versus later choices, saved removal, switched editors and current/stale decode failures. The surviving choice is verified through Save and Export Pictures, with the other bottle/photo unchanged. Use the same optional browser setup above.
+
+### Responsive screens
+
+Cellar adapts to available CSS width and height, with no device detection. Compact
+phones keep a single collection column; expanded screens use two columns when
+there is room, wider editor sheets and paired form fields. Wide screens put search
+beside the filters. Short landscape windows keep sheets scrollable, and safe-area
+padding protects controls at all four edges. The PWA allows either orientation.
+Drafts and browsing filters stay in place across resizing. The visible-viewport
+API, when available, sizes sheets around browser chrome and on-screen keyboards;
+pinch zoom remains controlled by the browser.
+
+Optional browser regression: run `node tests/pwa-responsive.cjs` with the same
+Playwright/Chromium setup described above. `CELLAR_SCREENSHOTS=/path/to/output`
+exports synthetic outer, inner portrait and inner landscape previews. Tests cover
+320–1024px widths, short heights, simulated safe areas, 200% text, touch scrolling,
+keyboard viewport changes, unsaved drafts, filters and offline reloads.
+The 466×678 / 626×890 previews assume DPR 3 from published physical resolutions;
+they are approximations, not verified iPhone Duo Safari CSS viewports. Real-device
+fold transitions, iOS keyboard and Home Screen behavior still need device testing.
