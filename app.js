@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.7.9';
+  var APP_VERSION = '2.7.10';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -884,7 +884,7 @@
       wantToTry: wantToTry,
       rating: cellar || wantToTry ? null : rating,
       notes: formValue(form, 'notes').trim(),
-      tastingSources: (existing ? existing.tastingSources : []).concat(window.CellarTasting && CellarTasting.approvedSources ? CellarTasting.approvedSources() : []).filter(function (item, index, all) { return formValue(form, 'notes').indexOf(item.summary) >= 0 && all.findIndex(function (other) { return other.url === item.url && other.summary === item.summary; }) === index; }),
+      tastingSources: (existing ? existing.tastingSources : []).filter(function (item, index, all) { return formValue(form, 'notes').indexOf(item.summary) >= 0 && all.findIndex(function (other) { return other.url === item.url && other.summary === item.summary; }) === index; }),
       photo: '',
       photoId: state.photoRemoved ? '' : (existing ? existing.photoId : ''),
       price: numberOrNull(formValue(form, 'price')),

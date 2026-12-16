@@ -1,4 +1,4 @@
-/* Local text interpretation. Built-in aliases supplement, never train, Whisper. */
+/* Local text interpretation. Built-in aliases and saved corrections normalize typed bottle descriptions. */
 (function (root) {
   'use strict';
   const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
