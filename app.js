@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.8.0';
+  var APP_VERSION = '2.8.1';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -769,6 +769,7 @@
     if (submit && !state.savingEntry) submit.disabled = false;
     var preview = byId('photoPreview');
     var remove = byId('removePhotoBtn');
+    byId('entryForm').classList.toggle('has-photo', !!dataUrl);
     // Keep photo data out of forms and out of localStorage bottle records.
     // It is saved separately in IndexedDB when the user taps Save.
     state.draftPhoto = dataUrl || '';

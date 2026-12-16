@@ -222,3 +222,9 @@ keyboard viewport changes, unsaved drafts, filters and offline reloads.
 The 466×678 / 626×890 previews assume DPR 3 from published physical resolutions;
 they are approximations, not verified iPhone Duo Safari CSS viewports. Real-device
 fold transitions, iOS keyboard and Home Screen behavior still need device testing.
+
+When the selected bottle has a photo and the editor has at least 32rem of usable
+width, its uncropped photo appears in a larger left column with fields on the
+right. Narrow screens, enlarged text and bottles without photos keep the regular
+form. The layout uses a progressive container query; existing photo storage,
+replacement/removal and full-screen viewing remain unchanged.

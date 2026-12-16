@@ -975,7 +975,7 @@ body { max-width: 1120px; margin-inline: auto; }
   .modal { align-items: center; padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bot)) max(16px, var(--safe-left)); }
   .sheet { max-width: 760px; border-radius: 18px; padding-inline: 24px; padding-bottom: 24px; }
   #entryForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }
-  #entryForm > .entry-types, .entry-name, .entry-notes, #tasting-saved-sources, #entryForm > .field-row, .photo-field, .form-actions { grid-column: 1 / -1; }
+  .entry-types, .entry-name, .entry-notes, #tasting-saved-sources, .entry-details > .field-row, .photo-field, .form-actions { grid-column: 1 / -1; }
   .entry-types { flex-direction: row; gap: 24px; }
   .entry-notes textarea { min-height: 112px; }
   .sheet-handle { display: none; }
@@ -1010,4 +1010,19 @@ body { max-width: 1120px; margin-inline: auto; }
   #sortBy { flex-basis: 100%; }
   .card.has-thumb { grid-template-columns: 20px 32px minmax(0, 1fr) auto; column-gap: 6px; }
   .card-thumb { width: 32px; height: 44px; }
+}
+
+/* A selected bottle with a photo gets an image-led layout only when the
+   editor itself has enough room. Compact/no-photo forms keep their flow. */
+.entry-details { display: contents; }
+#entryModal .sheet { container: bottle-editor / inline-size; }
+@container bottle-editor (min-width: 32rem) {
+  #entryForm.has-photo { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: start; }
+  #entryForm.has-photo .entry-details { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  #entryForm.has-photo .photo-field { grid-column: 1; grid-row: 1; margin: 0; padding-top: 0; border-top: 0; min-width: 0; }
+  #entryForm.has-photo .photo-preview { order: -1; margin: 0; }
+  #entryForm.has-photo .photo-preview img { height: 360px; height: min(48vh, 420px); height: min(48dvh, 420px); max-height: none; object-fit: contain; }
+  #entryForm.has-photo .photo-actions { gap: 8px; }
+  #entryForm.has-photo .photo-actions > * { flex: 1 1 100%; }
+  #entryForm.has-photo .photo-copy p { font-family: var(--sans); font-style: normal; font-size: .75rem; }
 }
