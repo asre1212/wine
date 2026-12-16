@@ -234,3 +234,18 @@ filled subgroup keeps the same card width as a full subgroup at that screen size
 Wide-screen color/style headings are more compact; phone headings are unchanged.
 Run `node tests/pwa-card-tracks.cjs` with the optional Playwright setup to compare
 1-, 2- and 7-bottle groups across categories, safe areas and enlarged text.
+
+### Read a bottle, then edit explicitly
+
+Select a saved bottle to open its read-only detail card. The saved title, rating,
+notes and available fields are readable text; the image stays uncropped and moves
+to the left when there is room. Opening details focuses a heading, not a text
+input. Use the pencil at the top to enter editing and focus Name in the same tap
+handler. Creating a bottle still opens the editor directly. Save returns to the
+updated detail card; Cancel/Close/Escape returns to saved details, asking before
+discarding changed fields or a photo draft. Existing concurrent-save safeguards
+remain in place. Real iPhone keyboard presentation still requires device testing.
+
+`node tests/pwa-details.cjs` checks reading/editing focus, safe text and source
+links, photo/no-photo layouts, save/cancel/add flows and offline reopening with
+synthetic data. Existing browser editor checks now use the pencil explicitly.

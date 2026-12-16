@@ -15,7 +15,7 @@ const server=http.createServer((request,response)=>{
  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});await context.route('https://**',route=>route.abort());
  const page=await context.newPage();let confirmations=0;page.on('dialog',dialog=>{confirmations++;dialog.accept();});
  await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.waitForFunction(()=>document.querySelector('#appVersion').textContent!=='—',null,{polling:100});
- await context.setOffline(true);await page.locator('#settingsBtn').click();await page.locator('#autoBackupBtn').click();await page.locator('dialog input[type=file]').waitFor({state:'attached'});
+ await context.setOffline(true);if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#settingsBtn').click();await page.locator('#autoBackupBtn').click();await page.locator('dialog input[type=file]').waitFor({state:'attached'});
  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lD8AAAAASUVORK5CYII=';
  const payload={bottles:[{id:'automatic-synthetic',name:'Synthetic automatic recovery',category:'wine',type:'White',subtype:'Chablis',photoId:'automatic-photo'}],receipts:[],notes:'Synthetic automatic note',voiceCorrections:{version:1,entries:[]},photos:[{id:'automatic-photo',image}]};
  const envelope={format:'local-auto-backup',version:1,app:'cellar',savedAt:'2026-12-08T00:00:00Z',seq:1,digest:createHash('sha256').update(JSON.stringify(payload)).digest('hex'),data:payload};

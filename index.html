@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="style.css?v=2.8.2" />
+  <link rel="stylesheet" href="style.css?v=2.9.0" />
   <title>Cellar</title>
 
 </head>
@@ -62,6 +62,29 @@
   <main id="list" class="list" aria-live="polite"></main>
 
   <button id="addBtn" class="fab" aria-label="Add bottle">+</button>
+
+  <!-- Saved bottle details: no editable controls until the pencil is selected. -->
+  <div id="detailModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="sheet-header">
+        <h2 id="detailTitle" tabindex="-1">Bottle details</h2>
+        <button id="detailEditBtn" type="button" class="icon-btn" aria-label="Edit bottle" title="Edit bottle"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6Z M13 6l5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="icon-btn" data-close aria-label="Close bottle details">✕</button>
+      </div>
+      <article id="bottleDetail" class="bottle-detail">
+        <button id="detailPhotoBtn" type="button" class="detail-photo hidden" aria-label="View bottle photo full screen"><img alt="Saved bottle photo" /></button>
+        <div class="detail-copy">
+          <p id="detailCategory" class="detail-category"></p>
+          <h3 id="detailName" class="detail-name"></h3>
+          <p id="detailRating" class="detail-rating"></p>
+          <dl id="detailFields" class="detail-fields"></dl>
+          <section class="detail-notes-section"><h4>Notes</h4><p id="detailNotes" class="detail-notes"></p></section>
+          <div id="detailSources" class="detail-sources"></div>
+        </div>
+      </article>
+    </div>
+  </div>
 
   <!-- Entry modal -->
   <div id="entryModal" class="modal hidden" aria-hidden="true">
@@ -154,6 +177,7 @@
 
         <div class="form-actions">
           <button type="button" id="deleteBtn" class="btn-ghost danger hidden">Delete</button>
+          <button type="button" id="entryCancelBtn" class="btn-ghost">Cancel</button>
           <button type="submit" class="btn-primary">Save</button>
         </div>
       </form>
@@ -273,7 +297,7 @@
   <!-- The app must never wait on the optional Excel library. -->
   <script src="inbox-core.js?v=2.7.1"></script>
   <script src="auto-backup.js"></script>
-  <script src="app.js?v=2.8.2"></script>
+  <script src="app.js?v=2.9.0"></script>
   <script src="voice-parser.js?v=2.7.1"></script>
   <script src="voice-memory.js?v=2.7.1"></script>
   <script src="inbox.js?v=2.7.1"></script>

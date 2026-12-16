@@ -31,7 +31,7 @@ const server=http.createServer((request,response)=>{
  const full=(id,extra={})=>({id,category:'wine',type:'White',subtype:'Chablis',name:'Synthetic '+id,cellar:false,wantToTry:false,rating:4.75,notes:'Synthetic personal tasting notes',tastingSources:[{title:'Synthetic source',url:'https://example.test/tasting',summary:'Synthetic source summary'}],photo:'',photoId:'',price:60.5,priceYear:2025,yearBought:2024,yearDrank:2026,createdAt:1000,updatedAt:2000,...extra});
  const receipt={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',path:'inbox/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.json',sha:'a'.repeat(40),acceptedAt:1000};
  const oldCorrection={phrase:'synthetic house',name:'Original synthetic name',type:'White',subtype:'Chablis'};
- await page.locator('#settingsBtn').click();
+ if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#settingsBtn').click();
  await importFile({app:'cellar',kind:'photos',version:1,photos:{'legacy-v5-photo':images[0]}});
  await importFile({app:'cellar',version:5,exportedAt:'2026-12-08T00:00:00Z',photos:'separate',bottles:[full('seed',{photoId:'legacy-v5-photo'})],notes:'Original synthetic scratchpad',voiceCorrections:{version:1,entries:[oldCorrection]}});assert.equal(await photo('legacy-v5-photo'),images[0]);assert.deepEqual((await collection()).bottles.find(b=>b.id==='seed'),full('seed',{photoId:'legacy-v5-photo'}));
  await importFile([full('legacy-array',{category:'sake',type:'Junmai',subtype:'',photo:images[0],photoId:'legacy-array'})]);

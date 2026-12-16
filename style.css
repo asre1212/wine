@@ -1027,3 +1027,25 @@ body { max-width: 1120px; margin-inline: auto; }
   #entryForm.has-photo .photo-actions > * { flex: 1 1 100%; }
   #entryForm.has-photo .photo-copy p { font-family: var(--sans); font-style: normal; font-size: .75rem; }
 }
+
+/* Saved bottles are reading views; editing begins only at the pencil action. */
+#detailModal .sheet { container: bottle-detail / inline-size; }
+#detailTitle { font-size: 1rem; color: var(--muted); }
+.bottle-detail { display: grid; gap: 24px; padding-block: 8px 20px; }
+.detail-copy { min-width: 0; }
+.detail-category { margin: 0 0 8px; color: var(--gold-deep); font-size: .8125rem; overflow-wrap: anywhere; }
+.detail-name { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 1.625rem; line-height: 1.2; overflow-wrap: anywhere; }
+.detail-rating { font-size: 1.375rem; color: var(--gold-deep); margin-block: 16px; }
+.detail-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; padding-block: 16px; border-block: 1px solid var(--line); }
+.detail-fields:empty { display: none; }
+.detail-fields dt { color: var(--muted); font-size: .875rem; }
+.detail-fields dd { margin: 0; overflow-wrap: anywhere; }
+.detail-notes-section h4 { margin: 20px 0 8px; font-size: .875rem; color: var(--muted); font-weight: 500; }
+.detail-notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin: 0; }
+.detail-sources a { color: var(--gold-deep); overflow-wrap: anywhere; }
+.detail-photo { display: block; padding: 0; width: 100%; min-width: 0; border: 1px solid var(--line); background: var(--paper-soft); cursor: zoom-in; }
+.detail-photo img { display: block; width: 100%; height: 360px; height: min(55vh, 480px); object-fit: contain; }
+@container bottle-detail (min-width: 32rem) {
+  .bottle-detail.has-photo { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
+  .detail-photo img { height: 420px; height: min(62vh, 520px); }
+}

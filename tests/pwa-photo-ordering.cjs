@@ -25,14 +25,14 @@ const server=http.createServer((request,response)=>{
       const ctx = canvas.getContext('2d'); ctx.fillStyle = color; ctx.fillRect(0, 0, 2, 2);
       return canvas.toDataURL('image/png');
     }));
-    await page.locator('#settingsBtn').click();
+    if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#settingsBtn').click();
     await page.locator('#importInput').setInputFiles({name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({bottles: [
       {id: 'a', name: 'Synthetic A', category: 'wine', type: 'Red', photo: images[0]},
       {id: 'b', name: 'Synthetic B', category: 'wine', type: 'White', photo: images[2]}
     ]}))});
     await page.waitForFunction(() => document.querySelector('#toast').textContent.startsWith('Imported '));
     await page.locator('#settingsModal .sheet-header [data-close]').click();
-    await page.locator('.card[data-id="a"] .card-main').click();
+    if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('.card[data-id="a"] .card-main').click();if(await page.locator('#detailEditBtn').isVisible())await page.locator('#detailEditBtn').click();
     await page.waitForFunction(() => document.querySelector('#photoPreview img').src.startsWith('data:image/'));
     const original = await page.locator('#photoPreview img').getAttribute('src');
     const before = await page.evaluate(() => localStorage.getItem('cellar.bottles.v1'));
@@ -60,7 +60,7 @@ const server=http.createServer((request,response)=>{
       assert.equal(await page.locator('#photoPreview').isVisible(), false); expected = '';
     } else if (mode === '--switch') {
       await pick(1, 1); await page.keyboard.press('Escape');
-      await page.locator('.card[data-id="b"] .card-main').click();
+      if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('.card[data-id="b"] .card-main').click();if(await page.locator('#detailEditBtn').isVisible())await page.locator('#detailEditBtn').click();
       await page.waitForFunction(() => document.querySelector('#photoPreview img').src.startsWith('data:image/'));
       expected = await page.locator('#photoPreview img').getAttribute('src'); edited = 'b';
       assert.equal(await page.locator('#entryForm [type=submit]').isEnabled(), true, 'new editor is not blocked by abandoned processing');
@@ -98,7 +98,7 @@ const server=http.createServer((request,response)=>{
     const saved = rows.find(row => row.id === edited), untouched = rows.find(row => row.id !== edited);
     assert.equal(untouched.name, edited === 'a' ? 'Synthetic B' : 'Synthetic A');
     if (!expected) assert.equal(saved.photoId, '');
-    await page.locator('#settingsBtn').click();
+    if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#settingsBtn').click();
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#exportPhotosBtn').click()]);
     const stream = await download.createReadStream(), chunks = []; for await (const chunk of stream) chunks.push(chunk);
     const pictures = JSON.parse(Buffer.concat(chunks).toString()).photos;

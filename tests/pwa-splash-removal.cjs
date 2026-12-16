@@ -39,7 +39,7 @@ const deny=http.createServer((req,res)=>{let target;try{target=new URL(req.url);
         assert.equal(await page.title(), 'Cellar'); assert.equal(await page.locator('.brand h1').textContent(), 'Cellar');
       };
       await noSplash(); await require('./helpers/keyboard.cjs')(page);
-      await page.locator('#addBtn').click(); await page.locator('#entryForm [name=name]').fill('Synthetic immediate entry');
+      if(await page.locator('#detailModal').isVisible()&&!(await page.locator('#entryModal').isVisible()))await page.locator('#detailModal [data-close]').last().click();await page.locator('#addBtn').click(); await page.locator('#entryForm [name=name]').fill('Synthetic immediate entry');
       await page.locator('#entryForm [type=submit]').click(); await page.waitForFunction(() => document.querySelector('#entryModal').getAttribute('aria-hidden') === 'true');
       const data = () => page.evaluate(() => ({collection: localStorage.getItem('cellar.bottles.v1'), notes: localStorage.getItem('cellar.notes.v1')}));
       const saved = await data(); assert.equal(JSON.parse(saved.collection).length, 2); assert.equal(saved.notes, 'Synthetic saved notes');
