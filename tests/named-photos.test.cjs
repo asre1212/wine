@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),N=require('../named-photos.js');
+const image='data:image/jpeg;base64,/9j/2Q==';
+const item=(name='Synthetic Fèvre 2020',category='wine')=>({name,category,image});
+const pack=photos=>({app:'cellar',kind:'named-photos',version:1,photos});
+const bottle=(name='Synthetic Fèvre 2020',extra={})=>({id:'a',name,category:'wine',...extra});
+test('exact category/full name matches; accents, punctuation and case are harmless',()=>{assert.equal(N.plan(pack([item('Synthetic FEVRE 2020')]),[bottle()])[0].reason,'ready');assert.equal(N.key('A & B'),N.key('A and B'));});
+test('vintage, producer, age, category, extra words and missing years never fuzzy match',()=>{for(const b of [bottle('Synthetic Fèvre 2021'),bottle('Other Fèvre 2020'),bottle('Synthetic Fèvre'),bottle(undefined,{category:'sake'}),bottle('Synthetic Fèvre Reserve 2020')])assert.equal(N.plan(pack([item()]),[b])[0].reason,'unmatched');});
+test('duplicate identities and duplicate record IDs are skipped',()=>{assert.equal(N.plan(pack([item()]),[bottle(),bottle(undefined,{id:'b'})])[0].reason,'ambiguous');assert.equal(N.plan(pack([item()]),[bottle(),bottle('Other')])[0].reason,'ambiguous');assert.ok(N.plan(pack([item(),item()]),[bottle()]).every(x=>x.reason==='duplicate-in-pack'));});
+test('both legacy inline and referenced photos are preserved; repeated packs skip',()=>{for(const extra of [{photo:image},{photoId:'already-attached'}])assert.equal(N.plan(pack([item()]),[bottle(undefined,extra)])[0].reason,'existing-photo');});
+test('malformed packs and unsupported data are rejected without mutation',()=>{for(const p of [{},pack([]),pack([{...item(),category:'unknown'}]),pack([{...item(),image:'https://example.test/image.jpg'}]),pack([{...item(),image:'data:image/svg+xml;base64,AAAA'}])])assert.throws(()=>N.validate(p));const b=[bottle()],before=JSON.stringify(b);N.plan(pack([item()]),b);assert.equal(JSON.stringify(b),before);});

@@ -1,10 +1,11 @@
 /* Cellar service worker — coherent, offline app shell. */
-const CACHE = 'cellar-v36';
+const CACHE = 'cellar-v37';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=2.9.0',
-  './app.js?v=2.9.0',
+  './style.css?v=2.9.1',
+  './app.js?v=2.9.1',
+  './named-photos.js?v=2.9.1',
   './auto-backup.js',
   './inbox-core.js?v=2.7.1',
   './inbox.js?v=2.7.1',
@@ -45,7 +46,7 @@ self.addEventListener('message', event => {
 function isCoreRequest(request) {
   if (request.mode === 'navigate') return true;
   const path = new URL(request.url).pathname;
-  return ['/index.html', '/app.js', '/style.css', '/manifest.webmanifest', '/voice-parser.js', '/voice-memory.js', '/inbox-core.js', '/inbox.js']
+  return ['/index.html', '/named-photos.js', '/app.js', '/style.css', '/manifest.webmanifest', '/voice-parser.js', '/voice-memory.js', '/inbox-core.js', '/inbox.js']
     .some(name => path.endsWith(name));
 }
 

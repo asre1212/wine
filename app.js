@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2.9.0';
+  var APP_VERSION = '2.9.1';
   var NOTES_KEY = 'cellar.notes.v1';
   var NOTES_SAVED_AT_KEY = 'cellar.notes.savedAt.v1';
   var LAST_UPDATED_KEY = 'cellar.lastUpdated.v1';
@@ -1196,12 +1196,63 @@
     });
   }
 
+  function importNamedPhotos(pack) {
+    var before, raw, collection, plan, staged = [], stagedWritten = false, committed = false;
+    function summary(added) {
+      var skipped = plan.filter(function (entry) { return entry.reason !== 'ready'; });
+      return 'Photos added: ' + added + '. Skipped: ' + skipped.length + '. Existing photos kept.' +
+        (skipped.length ? '\n\nSkipped identities:\n' + skipped.map(function (entry) { return entry.item.category + ' · ' + entry.item.name + ' — ' + entry.reason; }).join('\n') : '');
+    }
+    try {
+      before = localStorage.getItem(CellarInboxCore.COLLECTION_KEY);
+      raw = JSON.parse(before || '[]');
+      collection = CellarInboxCore.readCollection({ getItem: function () { return before; } });
+      plan = CellarNamedPhotos.plan(pack, collection.bottles);
+    } catch (error) { alert('Photo pack not imported: ' + error.message); return; }
+    var ready = plan.filter(function (entry) { return entry.reason === 'ready'; });
+    if (!ready.length) { alert(summary(0)); return; }
+    if (!confirm('Attach ' + ready.length + ' photos to exact category/name matches? ' + (plan.length - ready.length) + ' will be skipped. Existing photos and all other bottle fields stay unchanged.')) return;
+    toast('Checking photo pack…');
+    Promise.all(ready.map(function (entry) {
+      return new Promise(function (resolve, reject) {
+        var image = new Image();
+        image.onload = function () { image.naturalWidth && image.naturalHeight && image.naturalWidth * image.naturalHeight <= 20000000 ? resolve() : reject(Error('Unsupported image dimensions.')); };
+        image.onerror = function () { reject(Error('A photo could not be decoded.')); };
+        image.src = entry.item.image;
+      });
+    })).then(function () {
+      staged = ready.map(function (entry) { return { id: 'photo_' + uid(), image: entry.item.image }; });
+      return stagePhotos(staged);
+    }).then(function () {
+      stagedWritten = true;
+      if (localStorage.getItem(CellarInboxCore.COLLECTION_KEY) !== before) throw Error('Collection changed. Retry this file.');
+      var replacements = new Map(ready.map(function (entry, index) { return [entry.index, staged[index].id]; }));
+      var bottles = collection.bottles.map(function (bottle, index) { return replacements.has(index) ? Object.assign({}, bottle, { photoId: replacements.get(index) }) : bottle; });
+      // Preserve raw bottle fields and any collection envelope metadata verbatim.
+      var next = Array.isArray(raw) ? bottles : Object.assign({}, raw, { bottles: bottles });
+      localStorage.setItem(CellarInboxCore.COLLECTION_KEY, JSON.stringify(next));
+      committed = true;
+      staged = [];
+      state.bottles = bottles.map(normalizeBottle);
+      // Committed photos must never be rolled back by a later UI error.
+      autoBackup.capture(); renderList(); updateCount();
+      toast('Photos added: ' + ready.length + '. Existing photos kept.', 6000);
+      alert(summary(ready.length));
+    }).catch(function (error) {
+      if (committed) { alert('Photos imported. Refresh to review the collection.'); return; }
+      Promise.all((stagedWritten ? staged : []).map(function (item) { return deletePhoto(item.id); })).then(function () {
+        alert('Photo pack not imported: ' + error.message + ' Existing entries and photos were not replaced.');
+      });
+    });
+  }
+
   function importJson(file) {
     var reader = new FileReader();
     reader.onerror = function () { toast('Could not read backup'); };
     reader.onload = function () {
       try {
         var parsed = JSON.parse(reader.result);
+        if (parsed && parsed.kind === 'named-photos') { importNamedPhotos(parsed); return; }
         // A pictures package restores photos only; bottle backups are handled below.
         if (parsed && !Array.isArray(parsed) && parsed.kind === 'photos' && parsed.photos && typeof parsed.photos === 'object') {
           importPhotos(parsed.photos);
