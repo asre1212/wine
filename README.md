@@ -249,3 +249,15 @@ remain in place. Real iPhone keyboard presentation still requires device testing
 `node tests/pwa-details.cjs` checks reading/editing focus, safe text and source
 links, photo/no-photo layouts, save/cancel/add flows and offline reopening with
 synthetic data. Existing browser editor checks now use the pencil explicitly.
+
+### Private named-photo parts
+
+Settings → Import JSON / Pictures also accepts `{app:"cellar", kind:"named-photos",
+version:1, photos:[{category:"wine", name:"Synthetic producer 2020", image:"data:image/jpeg;base64,..."}]}`.
+Each part is independent. Matches require the same category and complete name,
+including vintage and producer; only case, accents and punctuation are normalized.
+No fuzzy matching or bottle creation occurs. Ambiguous/duplicate names and bottles
+with any existing photo reference are skipped. A result lists skipped identities.
+Repeated imports keep existing photos. Staged images roll back on storage failure
+or concurrent collection changes, and all non-photo fields/receipts are retained.
+Photo matching and attachment stay on the device; no pack content is sent to GitHub.
