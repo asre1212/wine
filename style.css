@@ -292,7 +292,7 @@ input, select, textarea, button { font-size: 16px; }
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
   column-gap: 8px;
-  padding: 10px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
   background: transparent;
@@ -312,7 +312,7 @@ input, select, textarea, button { font-size: 16px; }
   font-feature-settings: "tnum";
 }
 
-.card-main { min-width: 0; }
+.card-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .card-title {
   font-family: var(--sans);
   font-weight: 500;
@@ -321,11 +321,8 @@ input, select, textarea, button { font-size: 16px; }
   letter-spacing: 0;
   margin: 0;
   color: var(--ink);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  word-break: break-word;
+  display: block;
+  overflow-wrap: anywhere;
 }
 .card-sub {
   font-family: var(--sans);
@@ -335,10 +332,11 @@ input, select, textarea, button { font-size: 16px; }
   text-transform: none;
   display: flex; flex-wrap: wrap;
   gap: 2px 6px;
-  margin: 3px 0 0;
+  margin: 0;
 
-  line-height: 1.35;
+  line-height: 1.4;
 }
+.card-sub:empty { display: none; }
 .card-sub .badge {
   background: transparent;
   color: var(--muted);
@@ -355,12 +353,13 @@ input, select, textarea, button { font-size: 16px; }
   font-family: var(--sans);
   font-style: normal;
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.4;
   color: var(--muted);
-  margin: 3px 0 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
+  margin: 0;
+  /* Normal block sizing avoids Safari grid / line-clamp intrinsic-height overflow.
+     Full notes remain available in the bottle detail view. */
+  display: block;
+  max-height: 2.8em;
   overflow: hidden;
 }
 
@@ -761,10 +760,11 @@ input, select, textarea, button { font-size: 16px; }
 
 /* Bottle photo — local, compressed preview */
 .card.has-thumb {
-  grid-template-columns: 24px 38px minmax(0, 1fr) auto; }
+  grid-template-columns: 24px 44px minmax(0, 1fr) auto; }
 .card-thumb {
-  width: 38px;
-  height: 50px;
+  width: 44px;
+  height: 72px;
+  padding: 2px;
   background: var(--paper-soft);
   border: 1px solid var(--line);
   overflow: hidden;
@@ -774,7 +774,8 @@ input, select, textarea, button { font-size: 16px; }
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 .photo-field {
@@ -913,13 +914,13 @@ input, select, textarea, button { font-size: 16px; }
 .inbox-group [hidden], .batch-add-group [hidden] { display: none; }
 
 /* Wine hierarchy: type, then grape/style, then bottles. */
-.wine-type-group { margin-top: 26px; min-width: 0; }
+.wine-type-group { margin-top: 18px; min-width: 0; }
 .wine-type-group:first-child { margin-top: 12px; }
 .wine-type-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 12px 0; border-bottom: 2px solid var(--line-strong); font-family: var(--serif); font-size: 25px; font-weight: 500; color: var(--ink); }
 .wine-type-count { flex-shrink: 0; font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
 .wine-style-heading { margin: 0; }
 .wine-style-group { min-width: 0; }
-.wine-style-group + .wine-style-group { margin-top: 12px; }
+.wine-style-group + .wine-style-group { margin-top: 8px; }
 
 /* Available-space layouts: the same document adapts when a screen unfolds,
    rotates, splits, or loses height to browser chrome / the keyboard. */
@@ -930,7 +931,7 @@ body { max-width: 1120px; margin-inline: auto; }
 .entry-types > .field { flex: 1; }
 .card-sub, .card-notes, .sheet-header h2, .muted, .batch-card-heading strong { overflow-wrap: anywhere; }
 .card-rank { overflow-wrap: anywhere; }
-.card-rating { flex-wrap: wrap; }
+.card-rating { flex-wrap: nowrap; }
 .wine-type-heading { flex-wrap: wrap; }
 .topbar-link { min-width: 44px; }
 .tab { font-size: .9375rem; }
@@ -969,8 +970,7 @@ body { max-width: 1120px; margin-inline: auto; }
   .filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; }
   .filter-row { gap: 20px; }
   .bottle-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); column-gap: 24px; }
-  .card { padding-block: 16px; }
-  .card-notes { -webkit-line-clamp: 2; }
+  .card { padding-block: 12px; }
   .wine-type-heading { font-size: 1.375rem; }
   .wine-style-heading { font-size: .75rem; }
   .modal { align-items: center; padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bot)) max(16px, var(--safe-left)); }
@@ -1010,7 +1010,7 @@ body { max-width: 1120px; margin-inline: auto; }
   .filter-row .select { flex-basis: calc(50% - 12px); }
   #sortBy { flex-basis: 100%; }
   .card.has-thumb { grid-template-columns: 20px 32px minmax(0, 1fr) auto; column-gap: 6px; }
-  .card-thumb { width: 32px; height: 44px; }
+  .card-thumb { width: 32px; height: 60px; }
 }
 
 /* A selected bottle with a photo gets an image-led layout only when the
